@@ -4,7 +4,7 @@ $showcaseRoot=$PSScriptRoot
 $local=Join-Path $showcaseRoot 'local'
 New-Item -ItemType Directory -Force -Path $local | Out-Null
 $project=Join-Path $showcaseRoot 'simulator\Showcase.Host'
-$executable=Join-Path $project 'bin\Debug\net10.0\Showcase.Host.exe'
+$executable=Join-Path $project 'bin\Debug\net11.0\Showcase.Host.exe'
 $listener=Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8788 -State Listen -ErrorAction SilentlyContinue
 if($listener){throw 'Port 8788 is already in use. Existing services are not stopped. If this is the demo, use Stop-Showcase.ps1 first.'}
 if($Rebuild -or !(Test-Path -LiteralPath $executable) -or !(Test-Path -LiteralPath (Join-Path $showcaseRoot 'frontend\dist\asset-manifest.json'))){

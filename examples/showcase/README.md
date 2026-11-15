@@ -56,8 +56,8 @@ Live-проверки этого harness допускают только чис�
 режим использует установленный Edge и project-local Playwright.
 
 В Visual Studio открыть `simulator/Showcase.sln`, запускаемый проект
-`Showcase.Host`, профиль `Showcase`. `global.json` выбирает стабильный SDK .NET 10
-с `latestPatch`; текущая проверка выполнена на 10.0.402. Host читает `frontend/dist`;
+`Showcase.Host`, профиль `Showcase`. `global.json` выбирает стабильный SDK .NET 11
+с `latestPatch`; сборка и 84 проверки выполнены на 11.0.100. Host читает `frontend/dist`;
 при изменении набора hashed assets после сборки нужно перезапустить только Host.
 
 ### C3: общий TCP-движок
