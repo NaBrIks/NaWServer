@@ -164,6 +164,85 @@ namespace NaWServer::tcp
 		return {Status::Ok, 0, handle};
 	}
 
+#if NAWSERVER_WS_CLIENT
+	ConnectResult WindowsTransport::openConnection(const char *address, std::uint16_t port)
+	{
+		if(!address || port == 0)
+			return {Status::InvalidArgument, 0, {}};
+
+		if(!started_.load())
+			return {Status::InvalidState, 0, {}};
+
+		sockaddr_in endpoint{};
+		endpoint.sin_family = AF_INET;
+		endpoint.sin_port = htons(port);
+		if(InetPtonA(AF_INET, address, &endpoint.sin_addr) != 1)
+			return {Status::InvalidArgument, 0, {}};
+
+		const SOCKET descriptor = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+		if(descriptor == INVALID_SOCKET)
+			return {Status::Fatal, WSAGetLastError(), {}};
+
+		Handle handle{static_cast<std::uintptr_t>(descriptor), true};
+		owned_count_.fetch_add(1);
+		const auto failed = [this, &handle](int native_error)
+			{
+				const auto cleanup = close(handle);
+				return ConnectResult{Status::Fatal, native_error, handle, cleanup};
+			};
+		u_long nonblocking = 1;
+		if(ioctlsocket(descriptor, FIONBIO, &nonblocking) == SOCKET_ERROR)
+			return failed(WSAGetLastError());
+
+		const BOOL no_delay = TRUE;
+		if(setsockopt(descriptor, IPPROTO_TCP, TCP_NODELAY,
+		    reinterpret_cast<const char *>(&no_delay), sizeof(no_delay)) == SOCKET_ERROR)
+			return failed(WSAGetLastError());
+
+		if(::connect(descriptor, reinterpret_cast<const sockaddr *>(&endpoint), sizeof(endpoint)) == 0)
+			return {Status::Ok, 0, handle};
+
+		const int native_error = WSAGetLastError();
+		if(native_error == WSAEWOULDBLOCK || native_error == WSAEINPROGRESS ||
+		    native_error == WSAEALREADY || native_error == WSAEINTR)
+			return {Status::WouldBlock, native_error, handle};
+
+		return failed(native_error);
+	}
+
+	OperationResult WindowsTransport::finishConnection(Handle handle)
+	{
+		if(!validNativeHandle(handle))
+			return {Status::InvalidArgument, 0};
+
+		if(!started_.load())
+			return {Status::InvalidState, 0};
+
+		const SOCKET descriptor = static_cast<SOCKET>(handle.value);
+		int native_error = 0;
+		int size = sizeof(native_error);
+		if(getsockopt(descriptor, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&native_error), &size) != 0)
+			return {Status::Fatal, WSAGetLastError()};
+
+		if(native_error != 0)
+		{
+			const bool pending = native_error == WSAEWOULDBLOCK || native_error == WSAEINPROGRESS ||
+			    native_error == WSAEALREADY;
+			return {pending ? Status::WouldBlock : operationStatus(native_error), native_error};
+		}
+
+		// SO_ERROR can be zero before a nonblocking connection has completed.
+		sockaddr_in endpoint{};
+		size = sizeof(endpoint);
+		if(getpeername(descriptor, reinterpret_cast<sockaddr *>(&endpoint), &size) == 0)
+			return {};
+
+		native_error = WSAGetLastError();
+		return {native_error == WSAENOTCONN ? Status::WouldBlock : operationStatus(native_error), native_error};
+	}
+
+#endif
+
 	PeerAddress WindowsTransport::peerAddress(Handle handle)
 	{
 		if(!handle.valid || !started_.load()) return {};

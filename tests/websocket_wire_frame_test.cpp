@@ -117,30 +117,32 @@ namespace
 	}
 
 	std::vector<std::uint8_t> frame(std::uint8_t opcode, const std::vector<std::uint8_t> &payload,
-	    bool final = true)
+	    bool final = true, bool masked = true)
 	{
 		std::vector<std::uint8_t> result;
 		result.push_back(static_cast<std::uint8_t>((final ? 0x80 : 0) | opcode));
 		if(payload.size() <= 125)
-			result.push_back(static_cast<std::uint8_t>(0x80 | payload.size()));
+			result.push_back(static_cast<std::uint8_t>((masked ? 0x80 : 0) | payload.size()));
 		else if(payload.size() <= 65535)
 		{
-			result.push_back(0xfe);
+			result.push_back(masked ? 0xfe : 0x7e);
 			result.push_back(static_cast<std::uint8_t>(payload.size() >> 8));
 			result.push_back(static_cast<std::uint8_t>(payload.size()));
 		}
 		else
 		{
-			result.push_back(0xff);
+			result.push_back(masked ? 0xff : 0x7f);
 			for(unsigned index = 0; index < 8; ++index)
 				result.push_back(static_cast<std::uint8_t>(static_cast<std::uint64_t>(payload.size()) >>
 				    (56 - index * 8)));
 		}
 
 		constexpr std::array<std::uint8_t, 4> mask{{0x37, 0xfa, 0x21, 0x3d}};
-		result.insert(result.end(), mask.begin(), mask.end());
+		if(masked)
+			result.insert(result.end(), mask.begin(), mask.end());
+
 		for(std::size_t index = 0; index < payload.size(); ++index)
-			result.push_back(payload[index] ^ mask[index & 3]);
+			result.push_back(payload[index] ^ (masked ? mask[index & 3] : 0));
 
 		return result;
 	}
@@ -164,14 +166,14 @@ namespace
 
 	void everySplit(const std::vector<std::uint8_t> &wire, DecodeStatus expected,
 	    std::uint16_t code = 0, const std::vector<std::uint8_t> &payload = {}, bool binary = false,
-	    std::size_t limit = 4096)
+	    std::size_t limit = 4096, EndpointRole role = EndpointRole::Server)
 	{
 		std::array<std::uint8_t, 4098> storage;
 		CHECK(limit <= 4096);
 		for(std::size_t split = 0; split <= wire.size(); ++split)
 		{
 			storage.fill(0xa5);
-			FrameDecoder decoder(storage.data() + 1, 4096, limit);
+			FrameDecoder decoder(storage.data() + 1, 4096, limit, role);
 			std::vector<Event> events;
 			feed(decoder, wire.data(), split, events);
 			if(events.empty() || !terminal(events.back().status))
@@ -192,7 +194,7 @@ namespace
 		for(std::size_t chunk : {1u, 2u, 3u, 7u, 127u})
 		{
 			storage.fill(0xa5);
-			FrameDecoder decoder(storage.data() + 1, 4096, limit);
+			FrameDecoder decoder(storage.data() + 1, 4096, limit, role);
 			std::vector<Event> events;
 			std::size_t consumed = 0;
 			while(consumed < wire.size())
@@ -359,6 +361,89 @@ namespace
 			CHECK(!makeFrameHeader(2, std::numeric_limits<std::size_t>::max(), output));
 	}
 
+	void clientRole()
+	{
+		for(std::size_t size : {0u, 1u, 125u, 126u, 4096u})
+		{
+			const std::vector<std::uint8_t> payload(size, 0x7b);
+			everySplit(frame(2, payload, true, false), DecodeStatus::Message, 0, payload, true,
+			    4096, EndpointRole::Client);
+		}
+		everySplit(frame(2, std::vector<std::uint8_t>(4097), true, false), DecodeStatus::Error,
+		    1009, {}, false, 4096, EndpointRole::Client);
+		everySplit(frame(1, {'x'}), DecodeStatus::Error, 1002, {}, false, 4096, EndpointRole::Client);
+		everySplit(frame(8, {}, true, false), DecodeStatus::Close, 1005, {}, false, 4096, EndpointRole::Client);
+		everySplit(frame(8, {3, 0xe8}, true, false), DecodeStatus::Close, 1000,
+		    {3, 0xe8}, false, 4096, EndpointRole::Client);
+		everySplit(frame(9, {}, true, false), DecodeStatus::Ping, 0, {}, false, 4096, EndpointRole::Client);
+		everySplit(frame(1, {0xc0, 0x80}, true, false), DecodeStatus::Error, 1007,
+		    {}, false, 4096, EndpointRole::Client);
+
+		auto stream = frame(1, {0xe2}, false, false);
+		append(stream, frame(9, {'p'}, true, false));
+		append(stream, frame(0, {0x82, 0xac}, true, false));
+		{
+			std::array<std::uint8_t, 8> message;
+			FrameDecoder state(message.data(), message.size(), message.size(), EndpointRole::Client);
+			const auto first = frame(1, {0xe2}, false, false);
+			CHECK(state.consume(first.data(), first.size()).status == DecodeStatus::NeedMore);
+			CHECK(state.messageInProgress());
+			const auto ping = frame(9, {}, true, false);
+			CHECK(state.consume(ping.data(), ping.size()).status == DecodeStatus::Ping);
+			CHECK(state.messageInProgress());
+			const auto last = frame(0, {0x82, 0xac}, true, false);
+			CHECK(state.consume(last.data(), last.size()).status == DecodeStatus::Message);
+			CHECK(!state.messageInProgress());
+		}
+		for(std::size_t split = 0; split <= stream.size(); ++split)
+		{
+			std::array<std::uint8_t, 8> storage;
+			FrameDecoder decoder(storage.data(), storage.size(), storage.size(), EndpointRole::Client);
+			std::vector<Event> events;
+			feed(decoder, stream.data(), split, events);
+			feed(decoder, stream.data() + split, stream.size() - split, events);
+			CHECK(events.size() == 2);
+			CHECK(events[0].status == DecodeStatus::Ping && events[0].payload == std::vector<std::uint8_t>({'p'}));
+			CHECK(events[1].status == DecodeStatus::Message &&
+			    events[1].payload == std::vector<std::uint8_t>({0xe2, 0x82, 0xac}));
+		}
+
+		// The 64-bit length path receives directly into the final caller-owned buffer.
+		const std::vector<std::uint8_t> payload(65536, 0x51);
+		const auto large = frame(2, payload, true, false);
+		std::vector<std::uint8_t> storage(payload.size());
+		FrameDecoder decoder(storage.data(), storage.size(), storage.size(), EndpointRole::Client);
+		std::size_t offset = 0;
+		DecodeResult received;
+		while(offset < large.size())
+		{
+			const auto destination = decoder.writable();
+			CHECK(destination.size > 0);
+			const auto amount = std::min({destination.size, large.size() - offset, std::size_t{127}});
+			if(offset >= 10)
+				CHECK(destination.data == storage.data() + offset - 10);
+
+			std::memcpy(destination.data, large.data() + offset, amount);
+			received = decoder.commit(amount);
+			offset += amount;
+		}
+		CHECK(received.status == DecodeStatus::Message && storage == payload);
+
+		const std::array<std::uint8_t, 4> mask{{0x37, 0xfa, 0x21, 0x3d}};
+		FrameHeader output;
+		for(std::size_t size : {0u, 1u, 125u, 126u, 65535u, 65536u})
+		{
+			CHECK(makeMaskedFrameHeader(2, size, mask, output));
+			CHECK(output.bytes[0] == 0x82 && (output.bytes[1] & 0x80));
+			CHECK(output.size == (size <= 125 ? 6u : size <= 65535 ? 8u : 14u));
+			CHECK(std::equal(mask.begin(), mask.end(), output.bytes.begin() + output.size - 4));
+		}
+		const auto saved = output;
+		CHECK(!makeMaskedFrameHeader(0, 0, mask, output));
+		CHECK(!makeMaskedFrameHeader(9, 126, mask, output));
+		CHECK(output.bytes == saved.bytes && output.size == saved.size);
+	}
+
 	void invalidApiAndAllocation()
 	{
 		std::array<std::uint8_t, 8> storage;
@@ -409,6 +494,7 @@ int main()
 	fragmentationAndControls();
 	protocolErrors();
 	closingAndHeaders();
+	clientRole();
 	invalidApiAndAllocation();
 	std::printf(
 		"WEBSOCKET_FRAME_PASS checks=%u split_runs=%u decoder_bytes=%zu server_header_bytes=%zu allocations=%zu\n",

@@ -201,6 +201,79 @@ namespace NaWServer::tcp
 		return {Status::Ok, 0, handle};
 	}
 
+#if NAWSERVER_WS_CLIENT
+	ConnectResult IdfTransport::openConnection(const char *address, std::uint16_t port)
+	{
+		if(!address || port == 0)
+			return {Status::InvalidArgument, 0, {}};
+
+		if(!started_.load())
+			return {Status::InvalidState, 0, {}};
+
+		sockaddr_in endpoint{};
+		endpoint.sin_family = AF_INET;
+		endpoint.sin_port = lwip_htons(port);
+		if(lwip_inet_pton(AF_INET, address, &endpoint.sin_addr) != 1)
+			return {Status::InvalidArgument, 0, {}};
+
+		const int descriptor = lwip_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+		if(descriptor < 0)
+			return {operationStatus(errno), errno, {}};
+
+		Handle handle{static_cast<std::uintptr_t>(descriptor), true};
+		owned_count_.fetch_add(1);
+		const auto failed = [this, &handle](int native_error)
+			{
+				const auto cleanup = close(handle);
+				return ConnectResult{Status::Fatal, native_error, handle, cleanup};
+			};
+		const auto configured = configureSocket(descriptor);
+		if(configured.status != Status::Ok)
+			return failed(configured.native_error);
+
+		if(lwip_connect(descriptor, reinterpret_cast<const sockaddr *>(&endpoint), sizeof(endpoint)) == 0)
+			return {Status::Ok, 0, handle};
+
+		const int native_error = errno;
+		if(native_error == EINPROGRESS || native_error == EALREADY || native_error == EINTR ||
+		    native_error == EAGAIN || native_error == EWOULDBLOCK)
+			return {Status::WouldBlock, native_error, handle};
+
+		return failed(native_error);
+	}
+
+	OperationResult IdfTransport::finishConnection(Handle handle)
+	{
+		if(!validNativeHandle(handle))
+			return {Status::InvalidArgument, 0};
+
+		if(!started_.load())
+			return {Status::InvalidState, 0};
+
+		const int descriptor = static_cast<int>(handle.value);
+		int native_error = 0;
+		socklen_t size = sizeof(native_error);
+		if(lwip_getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &native_error, &size) != 0)
+			return {operationStatus(errno), errno};
+
+		if(native_error != 0)
+		{
+			const bool pending = native_error == EINPROGRESS || native_error == EALREADY;
+			return {pending ? Status::WouldBlock : operationStatus(native_error), native_error};
+		}
+
+		// SO_ERROR does not prove readiness until the peer address is installed.
+		sockaddr_in endpoint{};
+		size = sizeof(endpoint);
+		if(lwip_getpeername(descriptor, reinterpret_cast<sockaddr *>(&endpoint), &size) == 0)
+			return {};
+
+		native_error = errno;
+		return {native_error == ENOTCONN ? Status::WouldBlock : operationStatus(native_error), native_error};
+	}
+
+#endif
+
 	PeerAddress IdfTransport::peerAddress(Handle handle)
 	{
 		if(!validNativeHandle(handle) || !started_.load()) return {};

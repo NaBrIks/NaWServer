@@ -29,6 +29,10 @@ namespace NaWServer::tcp
 		std::size_t ownedHandles() const;
 		ListenerResult openListener(const char *address, std::uint16_t port, int backlog) override;
 		AcceptResult accept(Handle listener) override;
+#if NAWSERVER_WS_CLIENT
+		ConnectResult openConnection(const char *address, std::uint16_t port) override;
+		OperationResult finishConnection(Handle handle) override;
+#endif
 		int listenerError(Handle listener) override;
 		PeerAddress peerAddress(Handle handle) override;
 		IoResult readSome(Handle handle, std::uint8_t *destination, std::size_t capacity) override;

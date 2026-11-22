@@ -125,30 +125,30 @@ namespace NaWServer::websocket::wire
 			return digest;
 		}
 
-		bool hasToken(std::string_view values, std::string_view token)
-		{
-			while(!values.empty())
-			{
-				const auto comma = values.find(',');
-				auto value = values.substr(0, comma);
-				while(!value.empty() && (value.front() == ' ' || value.front() == '\t'))
-					value.remove_prefix(1);
-
-				while(!value.empty() && (value.back() == ' ' || value.back() == '\t'))
-					value.remove_suffix(1);
-
-				if(NaWServer::detail::asciiEqualIgnoreCase(value, token))
-					return true;
-
-				if(comma == values.npos)
-					break;
-
-				values.remove_prefix(comma + 1);
-			}
-			return false;
-		}
-
 	} // namespace
+
+	bool hasHeaderToken(std::string_view values, std::string_view token)
+	{
+		while(!values.empty())
+		{
+			const auto comma = values.find(',');
+			auto value = values.substr(0, comma);
+			while(!value.empty() && (value.front() == ' ' || value.front() == '\t'))
+				value.remove_prefix(1);
+
+			while(!value.empty() && (value.back() == ' ' || value.back() == '\t'))
+				value.remove_suffix(1);
+
+			if(NaWServer::detail::asciiEqualIgnoreCase(value, token))
+				return true;
+
+			if(comma == values.npos)
+				break;
+
+			values.remove_prefix(comma + 1);
+		}
+		return false;
+	}
 
 	bool validWebSocketKey(std::string_view key)
 	{
@@ -187,19 +187,27 @@ namespace NaWServer::websocket::wire
 		return true;
 	}
 
-	int validateHandshake(const http::wire::RequestParser &request)
+	bool makeWebSocketKey(const std::array<std::uint8_t, 16> &nonce, char *destination, std::size_t capacity)
 	{
-		if(request.head().method != HttpMethod::Get || !request.http11() || request.head().content_length != 0)
-			return 400;
+		if(!destination || capacity < 25)
+			return false;
 
-		for(const char *name : {"Upgrade", "Connection", "Sec-WebSocket-Version", "Sec-WebSocket-Key"})
-			if(request.headerCount(name) != 1)
-				return 400;
-
-		return hasToken(*request.headerValue("Upgrade"), "websocket") &&
-		       hasToken(*request.headerValue("Connection"), "upgrade") &&
-		       *request.headerValue("Sec-WebSocket-Version") == "13" &&
-		       validWebSocketKey(*request.headerValue("Sec-WebSocket-Key")) ? 0 : 400;
+		std::size_t cursor = 0;
+		for(std::size_t index = 0; index < 15; index += 3)
+		{
+			const std::uint32_t packed = (static_cast<std::uint32_t>(nonce[index]) << 16) |
+			    (static_cast<std::uint32_t>(nonce[index + 1]) << 8) | nonce[index + 2];
+			destination[cursor++] = alphabet[(packed >> 18) & 63];
+			destination[cursor++] = alphabet[(packed >> 12) & 63];
+			destination[cursor++] = alphabet[(packed >> 6) & 63];
+			destination[cursor++] = alphabet[packed & 63];
+		}
+		destination[cursor++] = alphabet[nonce[15] >> 2];
+		destination[cursor++] = alphabet[(nonce[15] & 3) << 4];
+		destination[cursor++] = '=';
+		destination[cursor++] = '=';
+		destination[cursor] = '\0';
+		return true;
 	}
 
 } // namespace NaWServer::websocket::wire

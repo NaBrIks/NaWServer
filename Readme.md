@@ -48,6 +48,9 @@ from **30.23% to 0.00% in the 20-second window**, and API p95 from **51.3 to 78.
   chunks; the application supplies FS/SD sources and upload sinks. Requires the managed engine.
 - **WebSocket.** Text/binary messages, broadcast, fragmented input and ping/pong.
   `NAWSERVER_WEBSOCKET`; bounds through `WebSocketLimits`.
+- **Outgoing WebSocket.** Optional `WSClient` with application-owned buffers, masked frames
+  and a client-only CMake target. `NAWSERVER_WS_CLIENT` is off by default.
+  [Guide and OBS control example](docs/readme_ws_client_ru.md).
 - **SSE.** Events, id/retry, heartbeat and bounded sessions.
   `NAWSERVER_SSE`, `sse::Limits`; currently at most 4 clients per `EventSource`.
 - **Middleware.** Static chains, early HTTP admission before body reads and terminal
@@ -69,6 +72,21 @@ from **30.23% to 0.00% in the 20-second window**, and API p95 from **51.3 to 78.
 - **Optional JSON/MCP.** `NAWSERVER_MCP` and exactly one reader:
   `NAWSERVER_JSON_BOUNDED`, `NAWSERVER_JSON_YYJSON` or `NAWSERVER_JSON_RAPIDJSON`.
   MCP implements a bounded tools profile; the application supplies its workspace.
+
+## Control OBS with WSClient
+
+The optional outgoing client reuses the shared WebSocket codec and native TCP transport.
+Application-owned buffers and independent client/server flags suit MCU applications.
+The [OBS example](examples/ws_client/README.md) reads status and verifies a control command.
+
+    cmake -S examples/ws_client -B local/ws-client-win -G Ninja
+    cmake --build local/ws-client-win
+    .\local\ws-client-win\nawserver_obs_control.exe --verify-control
+
+Windows and [a physical ESP32-S3](examples/ws_client/esp_obs/README.md) passed connection,
+Identify, status requests and SetStudioModeEnabled with the current value plus readback.
+The OBS commands and JSON handling live in the example.
+Enable NAWSERVER_WS_CLIENT in CMake or CONFIG_NAWSERVER_WS_CLIENT in ESP-IDF.
 
 ## Data and event paths
 

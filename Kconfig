@@ -1,5 +1,21 @@
 menu "NaWServer"
 
+config NAWSERVER_SERVER
+    bool "HTTP server"
+    default y
+    help
+        Disable for an outgoing-client-only component without HTTP routing,
+        listeners, server workers or connection registries.
+
+config NAWSERVER_WS_CLIENT
+    bool "Outgoing WebSocket client"
+    default n
+    help
+        A bounded caller-driven client over the native TCP transport. Independent
+        of server WebSocket endpoints, JSON, MCP, authentication and Wi-Fi setup.
+        The application owns RX, handshake and masked TX scratch buffers.
+
+
 config NAWSERVER_API_KEYS
     bool "Persistent API key store"
     default y
@@ -9,6 +25,7 @@ config NAWSERVER_API_KEYS
 
 config NAWSERVER_AUTH
     bool "Authentication providers"
+    depends on NAWSERVER_SERVER
     default y
     help
         Compile optional authentication providers. Protected routes must not
@@ -16,6 +33,7 @@ config NAWSERVER_AUTH
 
 config NAWSERVER_CLIENT_QUOTAS
     bool "Middleware client quotas"
+    depends on NAWSERVER_SERVER
     default y
     help
         Compile client quota policies independently of authentication and the
@@ -23,6 +41,7 @@ config NAWSERVER_CLIENT_QUOTAS
 
 config NAWSERVER_TCP_MANAGED
     bool "Managed TCP buffers and keep-alive"
+    depends on NAWSERVER_SERVER
     default n
     help
         Compile the opt-in scheduler. TcpOptions enables managed initial/dynamic
@@ -104,12 +123,14 @@ config NAWSERVER_TCP_HTTP_STACK_SIZE
 
 config NAWSERVER_WEBSOCKET
     bool "WebSocket support"
+    depends on NAWSERVER_SERVER
     default y
     help
         Compile the shared WebSocket endpoint and TCP wire implementation.
         No ESP-IDF HTTPD configuration is required.
 config NAWSERVER_SSE
     bool "Server-Sent Events support"
+    depends on NAWSERVER_SERVER
     default y
     help
         Enable EventSource, the bounded SSE encoder/queue and the adapter for
@@ -119,6 +140,7 @@ endmenu
 menu "NaWServer optional MCP"
 config NAWSERVER_MCP
     bool "Autonomous MCU MCP endpoint"
+    depends on NAWSERVER_SERVER
     default n
     help
         Bounded JSON-RPC tools endpoint, statically provided by the application.

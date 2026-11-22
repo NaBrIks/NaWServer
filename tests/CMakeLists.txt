@@ -20,7 +20,7 @@ if(NAWSERVER_BUILD_WIRE_FUZZERS)
     foreach(protocol IN ITEMS http websocket)
         add_executable(${protocol}_wire_fuzz fuzz/${protocol}_wire_fuzz.cpp
             ../src/http/wire/request_parser.cpp ../src/http/wire/response_writer.cpp
-            ../src/websocket/wire/handshake.cpp ../src/websocket/wire/frame_codec.cpp)
+            ../src/websocket/wire/handshake.cpp ../src/websocket/wire/handshake_server.cpp ../src/websocket/wire/frame_codec.cpp)
         target_include_directories(${protocol}_wire_fuzz PRIVATE ../include ../src)
         set_target_properties(${protocol}_wire_fuzz PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
         target_compile_options(${protocol}_wire_fuzz PRIVATE -Wall -Wextra -Werror -pedantic

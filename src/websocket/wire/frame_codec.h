@@ -18,6 +18,7 @@ namespace NaWServer::websocket::wire
 	};
 
 	enum class DecodeStatus { NeedMore, Message, Ping, Pong, Close, Error, InvalidState };
+	enum class EndpointRole { Server, Client };
 
 	struct DecodeResult
 	{
@@ -32,13 +33,17 @@ namespace NaWServer::websocket::wire
 
 	struct FrameHeader
 	{
-		std::array<std::uint8_t, 10> bytes{};
+		std::array<std::uint8_t, 14> bytes{};
 		std::size_t size = 0;
 	};
 
 	// A final, unmasked server frame. Payload remains a separate borrowed span.
 	// Only Text/Binary/Close/Ping/Pong opcodes are accepted. Failure is untouched.
 	bool makeFrameHeader(std::uint8_t opcode, std::size_t payload_size, FrameHeader &output);
+	// The caller supplies a fresh unpredictable mask for each outgoing client frame.
+	// Payload masking is separate and must retain its offset across partial writes.
+	bool makeMaskedFrameHeader(std::uint8_t opcode, std::size_t payload_size,
+	    const std::array<std::uint8_t, 4> &mask, FrameHeader &output);
 	bool validCloseCode(std::uint16_t code);
 
 	// One receive owner. Data goes directly into borrowed final message storage;
@@ -48,7 +53,8 @@ namespace NaWServer::websocket::wire
 	class FrameDecoder
 	{
 	public:
-		FrameDecoder(std::uint8_t *message_storage, std::size_t capacity, std::size_t message_limit);
+		FrameDecoder(std::uint8_t *message_storage, std::size_t capacity, std::size_t message_limit,
+		    EndpointRole role = EndpointRole::Server);
 
 		FrameDecoder(const FrameDecoder &) = delete;
 		FrameDecoder &operator=(const FrameDecoder &) = delete;
@@ -60,12 +66,19 @@ namespace NaWServer::websocket::wire
 		// For a prefetched HTTP tail. Consumes at most one observable event; the
 		// caller retains any bytes after result.consumed for the next call.
 		DecodeResult consume(const std::uint8_t *bytes, std::size_t size);
+		// Interleaved control frames do not finish the current fragmented message.
+		bool messageInProgress() const
+		{
+			return fragmented_;
+		}
+
 		void reset();
 
 	private:
 		std::uint8_t *message_storage_;
 		std::size_t capacity_;
 		std::size_t message_limit_;
+		EndpointRole role_;
 		std::array<std::uint8_t, 14> header_{};
 		std::array<std::uint8_t, 125> control_{};
 		std::size_t header_used_ = 0;
@@ -79,6 +92,7 @@ namespace NaWServer::websocket::wire
 		bool fragmented_ = false;
 		bool binary_ = false;
 		bool payload_stage_ = false;
+		bool masked_ = false;
 		DecodeStatus terminal_ = DecodeStatus::NeedMore;
 		std::uint16_t terminal_code_ = 0;
 		std::size_t close_payload_size_ = 0;

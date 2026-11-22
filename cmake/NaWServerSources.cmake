@@ -11,6 +11,8 @@ set(NAWSERVER_SOURCES_CORE
 set(NAWSERVER_SOURCES_API_KEYS src/api_keys/store.cpp)
 set(NAWSERVER_SOURCES_AUTH src/auth/basic_auth.cpp src/auth/handler_middleware.cpp)
 set(NAWSERVER_SOURCES_WS src/websocket/handler_ws.cpp)
+set(NAWSERVER_SOURCES_WS_HANDSHAKE_SERVER src/websocket/wire/handshake_server.cpp)
+set(NAWSERVER_SOURCES_WS_CLIENT src/websocket/ws_client.cpp)
 set(NAWSERVER_SOURCES_SSE
     src/sse/backend.cpp src/sse/encoder.cpp
     src/sse/response_bridge.cpp src/sse/event_source.cpp)
@@ -33,7 +35,7 @@ set(NAWSERVER_SOURCES_TCP_SSE
 
 set_property(GLOBAL PROPERTY NAWSERVER_SOURCE_ROOT "${NAWSERVER_SOURCE_ROOT}")
 foreach(group CORE AUTH API_KEYS WS SSE HTTP_WIRE TCP_SESSION TCP_REGISTRY TCP_RUNTIME TCP_MANAGED
-        WS_WIRE TCP_WS SSE_QUEUED TCP_SSE)
+        WS_WIRE WS_CLIENT WS_HANDSHAKE_SERVER TCP_WS SSE_QUEUED TCP_SSE)
     set_property(GLOBAL PROPERTY NAWSERVER_SOURCES_${group} "${NAWSERVER_SOURCES_${group}}")
 endforeach()
 

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Oleg Kozhevnikov
 
 #include "websocket/wire/handshake.h"
+#include "http/wire/request_parser.h"
 #include "detail/utf8.h"
 #include <NaWServer/detail/sse/encoder.hpp>
 #include <algorithm>
@@ -78,6 +79,29 @@ namespace
 	void keyAndAccept()
 	{
 		constexpr std::string_view sample = "dGhlIHNhbXBsZSBub25jZQ==";
+		constexpr std::array<std::uint8_t, 16> nonce{{'t', 'h', 'e', ' ', 's', 'a', 'm', 'p',
+			'l', 'e', ' ', 'n', 'o', 'n', 'c', 'e'}};
+		std::array<char, 27> key;
+		key.fill('!');
+		CHECK(makeWebSocketKey(nonce, key.data() + 1, 25));
+		CHECK(std::string_view(key.data() + 1) == sample);
+		CHECK(key.front() == '!' && key.back() == '!');
+		key.fill('!');
+		CHECK(!makeWebSocketKey(nonce, key.data(), 24));
+		CHECK(!makeWebSocketKey(nonce, nullptr, 25));
+		CHECK(std::all_of(key.begin(), key.end(), [](char value) {
+			return value == '!';
+		}));
+		for(unsigned byte = 0; byte < 256; ++byte)
+		{
+			auto changing = nonce;
+			changing.back() = static_cast<std::uint8_t>(byte);
+			CHECK(makeWebSocketKey(changing, key.data(), key.size()));
+			CHECK(validWebSocketKey(key.data()));
+		}
+		CHECK(hasHeaderToken("keep-alive, \tUpgrade\t ", "upgrade"));
+		CHECK(!hasHeaderToken("upgraded, keep-alive", "upgrade"));
+		CHECK(!hasHeaderToken("", "upgrade"));
 		CHECK(validWebSocketKey(sample));
 		std::array<char, 31> output;
 		output.fill('!');

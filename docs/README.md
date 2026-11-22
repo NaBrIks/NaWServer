@@ -1,5 +1,7 @@
 # Документация NaWServer
 
+- [WSClient — исходящий WebSocket и управление OBS](readme_ws_client_ru.md).
+
 - [English README](../Readme.md) / [Русское README](../Readme.ru.md): возможности, переключатели, измерения и ограничения.
 - [06.11.2026: Мини / Нормальный / Максимальный на C3/S3, память с процентами и CPU/API p95](readme_profile_benchmarks_ru.md).
 - [06.11.2026: основная программа и веб — сроки задач, приоритеты, ядра и задержки HTTP/WS/SSE](readme_async_workload_ru.md).

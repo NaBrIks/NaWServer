@@ -8,6 +8,10 @@
 #include <optional>
 #include <NaWServer/backends/tcp_transmission.h>
 
+#ifndef NAWSERVER_WS_CLIENT
+#define NAWSERVER_WS_CLIENT 0
+#endif
+
 namespace NaWServer::tcp
 {
 
@@ -66,6 +70,18 @@ namespace NaWServer::tcp
 		std::optional<CloseResult> cleanup{};
 	};
 
+#if NAWSERVER_WS_CLIENT
+	struct ConnectResult
+	{
+		Status status = Status::Fatal;
+		int native_error = 0;
+		// Ok and WouldBlock transfer one owned socket to the caller. A failed
+		// rollback can retain that ownership too, exactly as for listeners.
+		Handle handle;
+		std::optional<CloseResult> cleanup{};
+	};
+#endif
+
 	struct IoResult
 	{
 		IoStatus status = IoStatus::Fatal;
@@ -105,6 +121,20 @@ namespace NaWServer::tcp
 		virtual ~Transport() = default;
 		virtual ListenerResult openListener(const char *address, std::uint16_t port, int backlog) = 0;
 		virtual AcceptResult accept(Handle listener) = 0;
+#if NAWSERVER_WS_CLIENT
+		// Numeric IPv4 only. WouldBlock carries the connecting socket. Its owner
+		// waits for write/error readiness within its own absolute deadline, then
+		// calls finishConnection. No DNS, blocking connect, or hidden retry.
+		virtual ConnectResult openConnection(const char *, std::uint16_t)
+		{
+			return {Status::InvalidState, 0, {}};
+		}
+
+		virtual OperationResult finishConnection(Handle)
+		{
+			return {Status::InvalidState, 0};
+		}
+#endif
 		// Optional diagnostic for the owned listener after error readiness. Native
 		// SO_ERROR queries can consume a pending error: never call for client I/O.
 		// Zero means unavailable/no pending native code, not a healthy listener.

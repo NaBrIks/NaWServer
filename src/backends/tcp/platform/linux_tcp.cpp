@@ -11,6 +11,9 @@
 #include <climits>
 #include <limits>
 #include <arpa/inet.h>
+#if NAWSERVER_WS_CLIENT
+#include <netinet/tcp.h>
+#endif
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -148,6 +151,79 @@ namespace NaWServer::tcp
 		owned_count_.fetch_add(1);
 		return {Status::Ok, 0, {static_cast<std::uintptr_t>(accepted), true}};
 	}
+
+#if NAWSERVER_WS_CLIENT
+	ConnectResult LinuxTransport::openConnection(const char *address, std::uint16_t port)
+	{
+		if(!address || port == 0)
+			return {Status::InvalidArgument, 0, {}};
+
+		if(!started_.load())
+			return {Status::InvalidState, 0, {}};
+
+		sockaddr_in endpoint{};
+		endpoint.sin_family = AF_INET;
+		endpoint.sin_port = htons(port);
+		if(inet_pton(AF_INET, address, &endpoint.sin_addr) != 1)
+			return {Status::InvalidArgument, 0, {}};
+
+		const int descriptor = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, IPPROTO_TCP);
+		if(descriptor < 0)
+			return {operationStatus(errno), errno, {}};
+
+		Handle handle{static_cast<std::uintptr_t>(descriptor), true};
+		owned_count_.fetch_add(1);
+		const auto failed = [this, &handle](int native_error)
+			{
+				const auto cleanup = close(handle);
+				return ConnectResult{Status::Fatal, native_error, handle, cleanup};
+			};
+		const int no_delay = 1;
+		if(setsockopt(descriptor, IPPROTO_TCP, TCP_NODELAY, &no_delay, sizeof(no_delay)) != 0)
+			return failed(errno);
+
+		if(::connect(descriptor, reinterpret_cast<const sockaddr *>(&endpoint), sizeof(endpoint)) == 0)
+			return {Status::Ok, 0, handle};
+
+		const int native_error = errno;
+		if(native_error == EINPROGRESS || native_error == EALREADY || native_error == EINTR ||
+		    native_error == EAGAIN || native_error == EWOULDBLOCK)
+			return {Status::WouldBlock, native_error, handle};
+
+		return failed(native_error);
+	}
+
+	OperationResult LinuxTransport::finishConnection(Handle handle)
+	{
+		if(!validNativeHandle(handle))
+			return {Status::InvalidArgument, 0};
+
+		if(!started_.load())
+			return {Status::InvalidState, 0};
+
+		const int descriptor = static_cast<int>(handle.value);
+		int native_error = 0;
+		socklen_t size = sizeof(native_error);
+		if(getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &native_error, &size) != 0)
+			return {operationStatus(errno), errno};
+
+		if(native_error != 0)
+		{
+			const bool pending = native_error == EINPROGRESS || native_error == EALREADY;
+			return {pending ? Status::WouldBlock : operationStatus(native_error), native_error};
+		}
+
+		// A premature SO_ERROR query can report zero while connect is pending.
+		sockaddr_in endpoint{};
+		size = sizeof(endpoint);
+		if(getpeername(descriptor, reinterpret_cast<sockaddr *>(&endpoint), &size) == 0)
+			return {};
+
+		native_error = errno;
+		return {native_error == ENOTCONN ? Status::WouldBlock : operationStatus(native_error), native_error};
+	}
+
+#endif
 
 	PeerAddress LinuxTransport::peerAddress(Handle handle)
 	{

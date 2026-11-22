@@ -47,6 +47,9 @@
   источники FS/SD и обработчики записи предоставляет приложение. Требуется managed engine.
 - **WebSocket.** Текст, бинарные сообщения, broadcast, входные фрагменты, ping/pong.
   `NAWSERVER_WEBSOCKET`, лимиты — `WebSocketLimits`.
+- **Исходящий WebSocket.** Отключаемый `WSClient`, буферы приложения, маскированные кадры
+  и самостоятельная CMake-цель. `NAWSERVER_WS_CLIENT` по умолчанию выключен.
+  [Описание и пример управления OBS](docs/readme_ws_client_ru.md).
 - **SSE.** События, id/retry, heartbeat и ограниченные сессии.
   `NAWSERVER_SSE`, `sse::Limits`; текущий предел — 4 клиента на `EventSource`.
 - **Middleware.** Статические цепочки, ранний допуск до HTTP body и терминальный `Drop`.
@@ -68,6 +71,21 @@
 - **Необязательные JSON/MCP.** `NAWSERVER_MCP` и ровно один reader:
   `NAWSERVER_JSON_BOUNDED`, `NAWSERVER_JSON_YYJSON` или `NAWSERVER_JSON_RAPIDJSON`.
   MCP — ограниченный профиль инструментов; workspace задаёт приложение.
+
+## Управление OBS через WSClient
+
+Отключаемый исходящий клиент использует общий WebSocket codec и нативный TCP transport.
+Буферы приложения и независимые флаги клиента/сервера подходят для МК.
+[Пример OBS](examples/ws_client/README.md) читает состояние и проверяет команду управления.
+
+    cmake -S examples/ws_client -B local/ws-client-win -G Ninja
+    cmake --build local/ws-client-win
+    .\local\ws-client-win\nawserver_obs_control.exe --verify-control
+
+На Windows и [реальной ESP32-S3](examples/ws_client/esp_obs/README.md) прошли подключение,
+Identify, чтение состояния и SetStudioModeEnabled с текущим значением и проверкой ответа.
+OBS-команды и JSON находятся в примере.
+Клиент включается через NAWSERVER_WS_CLIENT в CMake или CONFIG_NAWSERVER_WS_CLIENT в ESP-IDF.
 
 ## Как идут данные
 

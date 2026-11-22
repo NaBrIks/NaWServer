@@ -1,0 +1,7 @@
+main/wifi_secret.hpp
+main/obs_secret.hpp
+managed_components/
+dependencies.lock
+sdkconfig
+sdkconfig.old
+build/

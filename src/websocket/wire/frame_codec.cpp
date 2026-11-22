@@ -60,8 +60,23 @@ namespace NaWServer::websocket::wire
 		return true;
 	}
 
-	FrameDecoder::FrameDecoder(std::uint8_t *message_storage, std::size_t capacity, std::size_t message_limit)
-	  : message_storage_(message_storage), capacity_(capacity), message_limit_(message_limit)
+	bool makeMaskedFrameHeader(std::uint8_t opcode, std::size_t payload_size,
+	    const std::array<std::uint8_t, 4> &mask, FrameHeader &output)
+	{
+		FrameHeader header;
+		if(!makeFrameHeader(opcode, payload_size, header))
+			return false;
+
+		header.bytes[1] |= 0x80;
+		std::copy(mask.begin(), mask.end(), header.bytes.begin() + header.size);
+		header.size += mask.size();
+		output = header;
+		return true;
+	}
+
+	FrameDecoder::FrameDecoder(std::uint8_t *message_storage, std::size_t capacity, std::size_t message_limit,
+	    EndpointRole role)
+	  : message_storage_(message_storage), capacity_(capacity), message_limit_(message_limit), role_(role)
 	{
 	}
 
@@ -113,6 +128,7 @@ namespace NaWServer::websocket::wire
 		frame_length_ = 0;
 		frame_received_ = 0;
 		payload_stage_ = false;
+		masked_ = false;
 	}
 
 	DecodeResult FrameDecoder::headerComplete(std::size_t consumed)
@@ -121,7 +137,8 @@ namespace NaWServer::websocket::wire
 		{
 			opcode_ = header_[0] & 15;
 			final_ = (header_[0] & 0x80) != 0;
-			if((header_[0] & 0x70) || !(header_[1] & 0x80) ||
+			masked_ = (header_[1] & 0x80) != 0;
+			if((header_[0] & 0x70) || masked_ != (role_ == EndpointRole::Server) ||
 			    (opcode_ != 0 && opcode_ != 1 && opcode_ != 2 && opcode_ != 8 && opcode_ != 9 && opcode_ != 10))
 			{
 				return error(1002, consumed);
@@ -172,8 +189,11 @@ namespace NaWServer::websocket::wire
 			}
 
 			frame_length_ = static_cast<std::size_t>(length);
-			header_needed_ += 4;
-			return {DecodeStatus::NeedMore, consumed, {}, false, 0};
+			if(masked_)
+			{
+				header_needed_ += 4;
+				return {DecodeStatus::NeedMore, consumed, {}, false, 0};
+			}
 		}
 
 		payload_stage_ = true;
@@ -247,8 +267,9 @@ namespace NaWServer::websocket::wire
 			       DecodeResult{DecodeStatus::NeedMore, received, {}, false, 0};
 		}
 
-		for(std::size_t index = 0; index < received; ++index)
-			destination.data[index] ^= header_[2 + length_bytes_ + ((frame_received_ + index) & 3)];
+		if(masked_)
+			for(std::size_t index = 0; index < received; ++index)
+				destination.data[index] ^= header_[2 + length_bytes_ + ((frame_received_ + index) & 3)];
 
 		frame_received_ += received;
 		return frame_received_ == frame_length_ ? frameComplete(received) :
