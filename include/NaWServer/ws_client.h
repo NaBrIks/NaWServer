@@ -12,13 +12,17 @@
 #define NAWSERVER_WS_CLIENT 0
 #endif
 
+#ifndef NAWSERVER_TLS_CLIENT
+#define NAWSERVER_TLS_CLIENT 0
+#endif
+
 #if NAWSERVER_WS_CLIENT
 namespace NaWServer
 {
 	enum class WSClientError
 	{
 		None, InvalidArgument, InvalidState, OutOfMemory, Entropy, Connect,
-		Timeout, Transport, Handshake, Protocol, MessageTooLarge, PeerClosed
+		Timeout, Transport, Handshake, Protocol, MessageTooLarge, PeerClosed, Tls
 	};
 
 	struct WSClientResult
@@ -62,6 +66,24 @@ namespace NaWServer
 		std::string_view value;
 	};
 
+#if NAWSERVER_TLS_CLIENT
+	struct WSClientTlsBytes
+	{
+		const std::uint8_t *data = nullptr;
+		std::size_t size = 0;
+	};
+
+	struct WSClientTlsOptions
+	{
+		// Expected server name and TLS SNI. Independent of TCP IP and HTTP Host.
+		const char *server_name = nullptr;
+		// Trusted CA is mandatory. The client identity pair is optional.
+		// PEM sizes include the trailing NUL; DER sizes are exact.
+		WSClientTlsBytes ca, client_certificate, private_key;
+		bool tls12_only = false;
+	};
+#endif
+
 	struct WSClientEndpoint
 	{
 		const char *address = nullptr; // Numeric IPv4, resolved by the application.
@@ -71,6 +93,10 @@ namespace NaWServer
 		const char *subprotocol = nullptr; // One offered token, validated in the reply.
 		const WSClientHeader *headers = nullptr;
 		std::size_t header_count = 0;
+#if NAWSERVER_TLS_CLIENT
+		// Borrowed only during connect. Null selects plain WebSocket.
+		const WSClientTlsOptions *tls = nullptr;
+#endif
 	};
 
 	enum class WSClientEventType { Idle, Text, Binary, Pong, Closed, Error };

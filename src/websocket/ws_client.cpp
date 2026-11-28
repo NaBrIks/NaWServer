@@ -2,6 +2,9 @@
 // Copyright (c) 2026 Oleg Kozhevnikov
 
 #include <NaWServer/ws_client.h>
+#if NAWSERVER_TLS_CLIENT
+#include "ws_client_tls.h"
+#endif
 #include "websocket/wire/frame_codec.h"
 #include "websocket/wire/handshake.h"
 #include "http/header_validation.h"
@@ -106,6 +109,9 @@ namespace NaWServer
 		std::uint64_t message_deadline = 0;
 		int native_error = 0;
 		int http_status = 0;
+#if NAWSERVER_TLS_CLIENT
+		std::unique_ptr<detail::WSClientTlsStream> tls;
+#endif
 
 		Impl(tcp::Transport &value, WSClientBuffers storage, WSClientOptions configuration)
 		  : transport(value), buffers(storage), options(configuration),
@@ -131,6 +137,9 @@ namespace NaWServer
 		WSClientResult stop(WSClientError error)
 		{
 			open = false;
+#if NAWSERVER_TLS_CLIENT
+			tls.reset();
+#endif
 			if(handle.valid && !close_attempted)
 			{
 				close_attempted = true;
@@ -170,13 +179,72 @@ namespace NaWServer
 			return WSClientError::None;
 		}
 
+		tcp::IoResult read(std::uint8_t *destination, std::size_t capacity, bool &wait_write)
+		{
+#if NAWSERVER_TLS_CLIENT
+			if(tls) return tls->read(destination, capacity, wait_write);
+#else
+			(void)wait_write;
+#endif
+			return transport.readSome(handle, destination, capacity);
+		}
+
+#if NAWSERVER_TLS_CLIENT
+		WSClientResult startTls(const WSClientTlsOptions &configuration, std::uint64_t until)
+		{
+			tls.reset(new(std::nothrow) detail::WSClientTlsStream);
+			if(!tls) return stop(WSClientError::OutOfMemory);
+
+			native_error = tls->begin(configuration, transport, handle);
+			if(native_error != 0) return stop(WSClientError::Tls);
+
+			while(now() < until)
+			{
+				native_error = tls->handshake();
+				if(native_error == 0) return {};
+
+				bool wait_write = false;
+				if(!detail::WSClientTlsStream::pollDirection(native_error, wait_write))
+					return stop(WSClientError::Tls);
+
+				const auto error = wait(wait_write, until);
+				if(error != WSClientError::None) return stop(error);
+			}
+			return stop(WSClientError::Timeout);
+		}
+#endif
+
+		WSClientResult finishClose(std::uint64_t until)
+		{
+#if NAWSERVER_TLS_CLIENT
+			// RFC 6455 closes first. Send the TLS alert with the remaining
+			// close budget, then release the socket without waiting for FIN.
+			while(tls && now() < until)
+			{
+				const int result = tls->closeNotify();
+				bool wait_write = false;
+				if(!detail::WSClientTlsStream::pollDirection(result, wait_write) ||
+				    wait(wait_write, until) != WSClientError::None) break;
+			}
+#else
+			(void)until;
+#endif
+			return stop(WSClientError::None);
+		}
+
 		WSClientError write(const std::uint8_t *bytes, std::size_t size, std::uint64_t until)
 		{
 			while(size)
 			{
 				if(now() >= until) return WSClientError::Timeout;
 
+				bool wait_write = true;
+#if NAWSERVER_TLS_CLIENT
+				const auto sent = tls ? tls->write(bytes, size, wait_write) :
+				    transport.writeSome(handle, bytes, size);
+#else
 				const auto sent = transport.writeSome(handle, bytes, size);
+#endif
 				native_error = sent.native_error;
 				if(sent.status == tcp::IoStatus::Progress)
 				{
@@ -187,7 +255,7 @@ namespace NaWServer
 				}
 				else if(sent.status == tcp::IoStatus::WouldBlock || sent.status == tcp::IoStatus::Interrupted)
 				{
-					const auto error = wait(true, until);
+					const auto error = wait(wait_write, until);
 					if(error != WSClientError::None) return error;
 				}
 				else return WSClientError::Transport;
@@ -343,15 +411,16 @@ namespace NaWServer
 
 				if(used == buffers.handshake_capacity) return stop(WSClientError::Handshake);
 
-				const auto read = transport.readSome(handle, reinterpret_cast<std::uint8_t *>(buffers.handshake) + used,
-				        buffers.handshake_capacity - used);
-				native_error = read.native_error;
-				if(read.status == tcp::IoStatus::Progress)
+				bool wait_write = false;
+				const auto incoming = read(reinterpret_cast<std::uint8_t *>(buffers.handshake) + used,
+				        buffers.handshake_capacity - used, wait_write);
+				native_error = incoming.native_error;
+				if(incoming.status == tcp::IoStatus::Progress)
 				{
-					if(!read.size || read.size > buffers.handshake_capacity - used)
+					if(!incoming.size || incoming.size > buffers.handshake_capacity - used)
 						return stop(WSClientError::Transport);
 
-					used += read.size;
+					used += incoming.size;
 					const std::string_view head(buffers.handshake, used);
 					const auto end = head.find("\r\n\r\n");
 					if(end == std::string_view::npos) continue;
@@ -365,10 +434,10 @@ namespace NaWServer
 					return {};
 				}
 
-				if(read.status != tcp::IoStatus::WouldBlock && read.status != tcp::IoStatus::Interrupted)
+				if(incoming.status != tcp::IoStatus::WouldBlock && incoming.status != tcp::IoStatus::Interrupted)
 					return stop(WSClientError::Handshake);
 
-				error = wait(false, until);
+				error = wait(wait_write, until);
 				if(error != WSClientError::None) return stop(error);
 			}
 		}
@@ -421,6 +490,11 @@ namespace NaWServer
 			    reservedHeader(endpoint.headers[index].name))
 				return {WSClientError::InvalidArgument};
 
+#if NAWSERVER_TLS_CLIENT
+		if(endpoint.tls && !detail::WSClientTlsStream::validOptions(*endpoint.tls))
+			return {WSClientError::InvalidArgument};
+#endif
+
 		impl_.reset(new(std::nothrow) Impl(transport_, buffers_, options_));
 		if(!impl_) return {WSClientError::OutOfMemory};
 
@@ -450,6 +524,13 @@ namespace NaWServer
 			}
 		}
 
+#if NAWSERVER_TLS_CLIENT
+		if(endpoint.tls)
+		{
+			const auto secured = impl_->startTls(*endpoint.tls, until);
+			if(!secured) return secured;
+		}
+#endif
 		return impl_->handshake(endpoint, until);
 	}
 
@@ -520,14 +601,15 @@ namespace NaWServer
 				const auto destination = impl_->decoder.writable();
 				if(!destination.data || !destination.size) return failure(WSClientError::Protocol);
 
-				const auto read = transport_.readSome(impl_->handle, destination.data, destination.size);
+				bool wait_write = false;
+				const auto read = impl_->read(destination.data, destination.size, wait_write);
 				impl_->native_error = read.native_error;
 				if(read.status == tcp::IoStatus::WouldBlock || read.status == tcp::IoStatus::Interrupted)
 				{
 					if(timeout_ms == 0) return {};
 
 					const auto wait_until = impl_->message_deadline ? std::min(until, impl_->message_deadline) : until;
-					const auto error = impl_->wait(false, wait_until);
+					const auto error = impl_->wait(wait_write, wait_until);
 					if(error == WSClientError::Timeout) continue;
 
 					if(error != WSClientError::None) return failure(error);
@@ -567,13 +649,14 @@ namespace NaWServer
 				return {WSClientEventType::Pong, decoded.payload};
 			case DecodeStatus::Close:
 			{
+				const auto close_until = impl_->closing ? until : impl_->deadline(options_.close_timeout_ms);
 				if(!impl_->closing)
 				{
-					const auto replied = impl_->send(8, decoded.payload, impl_->deadline(options_.close_timeout_ms));
+					const auto replied = impl_->send(8, decoded.payload, close_until);
 					if(!replied) return failure(replied.error);
 				}
 
-				const auto stopped = impl_->stop(WSClientError::None);
+				const auto stopped = impl_->finishClose(close_until);
 				if(!stopped) return failure(stopped.error);
 
 				return {WSClientEventType::Closed, decoded.payload, decoded.close_code};

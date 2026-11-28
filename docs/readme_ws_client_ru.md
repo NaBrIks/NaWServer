@@ -9,6 +9,8 @@ NaWServer::WSClient подключает приложение к WebSocket-се�
 | Настройка | По умолчанию | Назначение |
 | --- | --- | --- |
 | NAWSERVER_WS_CLIENT | OFF | Исходящий клиент в standalone CMake |
+| NAWSERVER_TLS_CLIENT | OFF | Клиентский WSS в standalone CMake |
+| CONFIG_NAWSERVER_TLS_CLIENT | n | Клиентский WSS в ESP-IDF |
 | CONFIG_NAWSERVER_WS_CLIENT | n | Исходящий клиент ESP-IDF |
 | NAWSERVER_SERVER | ON | HTTP-сервер в standalone CMake |
 | CONFIG_NAWSERVER_SERVER | y | HTTP-сервер ESP-IDF |
@@ -54,7 +56,7 @@ Control reply может потребовать до io_timeout_ms сверх po
 receive(0) делает одну попытку чтения без ожидания.
 Полученный payload следует обработать до следующего receive/connect/abort.
 
-connect_timeout_ms ограничивает TCP connect и HTTP upgrade вместе.
+connect_timeout_ms ограничивает TCP connect, TLS handshake и HTTP upgrade вместе.
 io_timeout_ms ограничивает send, close_timeout_ms — закрытие.
 abort выполняет одну попытку native close. После ошибки с сохранённым handle
 takeUnclosedHandle явно передаёт его приложению для восстановления через тот
@@ -70,7 +72,7 @@ Endpoint задаётся числовым IPv4, портом, HTTP Host, пут
 необязательным subprotocol. DNS выполняет приложение. Дополнительные
 HTTP-заголовки передаются через WSClientEndpoint::headers.
 Служебные WS/framing заголовки защищены от подмены.
-Первая версия использует обычный ws://.
+Обычный режим использует ws://. Для wss:// включается отдельный модуль.
 
 Nonce и маски используют BCrypt на Windows, getrandom на Linux,
 esp_fill_random на ESP-IDF. На ESP32 приложение обеспечивает активный источник
@@ -78,6 +80,64 @@ esp_fill_random на ESP-IDF. На ESP32 приложение обеспечив
 WSClientOptions::random_bytes. Предсказуемого RNG fallback нет.
 Адаптеры исходящего соединения добавлены к Windows, Linux, ESP-IDF и lwIP.
 Фактические проверки выполнены на платформах ниже.
+
+## WSS через Mbed TLS
+
+Включите `NAWSERVER_WS_CLIENT=ON` и `NAWSERVER_TLS_CLIENT=ON`
+(`CONFIG_NAWSERVER_WS_CLIENT=y` и `CONFIG_NAWSERVER_TLS_CLIENT=y` в ESP-IDF).
+В отдельной CMake-цели передайте `TLS_CLIENT` в `nawserver_add_wsclient()`.
+Этот режим доступен при `NAWSERVER_SERVER=OFF`. Серверный
+`NAWSERVER_TLS_SERVER` независим. Mbed TLS использует тот же нативный
+TCP-транспорт, что и обычный WS. После рукопожатия TLS общий WSClient
+выполняет HTTP Upgrade и обрабатывает кадры RFC 6455.
+
+```cpp
+NaWServer::WSClientTlsOptions tls;
+tls.server_name = "ws.example.test"; // Ожидаемое имя сертификата и SNI.
+tls.ca = {trusted_ca, trusted_ca_size};
+
+NaWServer::WSClientEndpoint endpoint;
+endpoint.address = "192.0.2.10"; // Приложение разрешает адрес.
+endpoint.port = 8443;
+endpoint.host = "ws.example.test:8443";
+endpoint.path = "/ws";
+endpoint.tls = &tls;
+
+const auto result = client.connect(endpoint);
+```
+
+Для WSS обязательно передать доверенный CA и имя сервера. Приложение
+выбирает цепочку доверия и обеспечивает корректное системное время на МК
+для проверки срока действия сертификата. При ошибке TLS клиент возвращает
+`WSClientError::Tls` с кодом Mbed TLS либо ошибку сокета. HTTP Upgrade
+выполняется только после успешной проверки. Пустой `endpoint.tls` явно
+выбирает обычный `ws://`.
+
+По умолчанию TLS согласует версию от 1.2, доступную в сборке Mbed TLS.
+`tls.tls12_only = true` ограничивает сеанс версией 1.2. Если сервер требует
+mTLS, задайте `tls.client_certificate` и `tls.private_key`. Ключ должен
+соответствовать сертификату. Все три поля принимают PEM с завершающим
+нулевым байтом либо DER точной длины. Буферы нужны на время `connect()`.
+PEM можно прочитать тем же способом, что и для серверного TLS.
+[Пример чтения PEM из файлов](readme_tls_server_ru.md#серверный-tls)
+
+Для локальной проверки используется `tests/tls_client`. Она запускает
+собственный WebSocket-приёмник на loopback с временным CA, проверяет
+успешный обмен, отказ при неверном CA или имени сервера и mTLS.
+
+Сборка и прогон на Windows с установленным Mbed TLS и Node.js:
+
+```powershell
+cmake -S tests/tls_client -B local/wss-plain -G Ninja
+cmake --build local/wss-plain
+cmake -S tests/tls_client -B local/wss-tls -G Ninja -DNAWSERVER_TLS_CLIENT=ON
+cmake --build local/wss-tls
+node tests/tls_client/smoke.mjs local/wss-plain/nawserver_ws_client_probe.exe local/wss-tls/nawserver_ws_client_probe.exe
+```
+
+Если Mbed TLS не находится, задайте `CMAKE_PREFIX_PATH` с префиксом уже
+доступного пакета. Третий аргумент скрипта задаёт путь к OpenSSL, если
+его нет в PATH.
 
 ## Проверка 22.11.2026
 

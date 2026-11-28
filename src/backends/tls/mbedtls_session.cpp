@@ -6,7 +6,15 @@
 #include <climits>
 
 #if !defined(MBEDTLS_SSL_PROTO_TLS1_2) && !defined(MBEDTLS_SSL_PROTO_TLS1_3)
-#error "NaWServer server TLS requires Mbed TLS with TLS 1.2 or TLS 1.3"
+#error "NaWServer TLS requires Mbed TLS with TLS 1.2 or TLS 1.3"
+#endif
+
+#if NAWSERVER_TLS_CLIENT && !defined(MBEDTLS_SSL_CLI_C)
+#error "NaWServer TLS client requires Mbed TLS with SSL client support"
+#endif
+
+#if NAWSERVER_TLS_SERVER && !defined(MBEDTLS_SSL_SRV_C)
+#error "NaWServer TLS server requires Mbed TLS with SSL server support"
 #endif
 
 #if MBEDTLS_VERSION_MAJOR >= 4 || defined(MBEDTLS_USE_PSA_CRYPTO)
@@ -16,17 +24,17 @@
 namespace NaWServer::tcp::detail
 {
 
-	MbedTlsServerContext::MbedTlsServerContext()
+	MbedTlsContext::MbedTlsContext()
 	{
 		initialize();
 	}
 
-	MbedTlsServerContext::~MbedTlsServerContext()
+	MbedTlsContext::~MbedTlsContext()
 	{
 		clear();
 	}
 
-	void MbedTlsServerContext::initialize()
+	void MbedTlsContext::initialize()
 	{
 		mbedtls_ssl_config_init(&config_);
 		mbedtls_x509_crt_init(&certificate_);
@@ -37,7 +45,7 @@ namespace NaWServer::tcp::detail
 #endif
 	}
 
-	void MbedTlsServerContext::clear()
+	void MbedTlsContext::clear()
 	{
 		mbedtls_ssl_config_free(&config_);
 		mbedtls_pk_free(&key_);
@@ -48,70 +56,136 @@ namespace NaWServer::tcp::detail
 #endif
 	}
 
-	int MbedTlsServerContext::configure(const std::uint8_t *certificate, std::size_t certificate_size,
-	    const std::uint8_t *key, std::size_t key_size)
+	int MbedTlsContext::setup(int endpoint, bool tls12_only)
 	{
-		if(configured_ || !certificate || !certificate_size || !key || !key_size)
-			return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
-
+#if !defined(MBEDTLS_SSL_PROTO_TLS1_2)
+		if(tls12_only) return MBEDTLS_ERR_SSL_FEATURE_UNAVAILABLE;
+#endif
 #if MBEDTLS_VERSION_MAJOR >= 4 || defined(MBEDTLS_USE_PSA_CRYPTO)
 		if(psa_crypto_init() != PSA_SUCCESS) return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
 #endif
-		int result = mbedtls_ssl_config_defaults(&config_, MBEDTLS_SSL_IS_SERVER,
+		const int defaults = mbedtls_ssl_config_defaults(&config_, endpoint,
 		    MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT);
+		if(defaults) return defaults;
+
 #if MBEDTLS_VERSION_MAJOR < 4
-		if(!result)
-		{
-			const unsigned char label[] = "NaWServer TLS";
-			result = mbedtls_ctr_drbg_seed(&random_, mbedtls_entropy_func, &entropy_, label, sizeof(label) - 1);
-			if(!result) mbedtls_ssl_conf_rng(&config_, mbedtls_ctr_drbg_random, &random_);
-		}
+		const unsigned char label[] = "NaWServer TLS";
+		const int seed = mbedtls_ctr_drbg_seed(&random_, mbedtls_entropy_func, &entropy_, label, sizeof(label) - 1);
+		if(seed) return seed;
+
+		mbedtls_ssl_conf_rng(&config_, mbedtls_ctr_drbg_random, &random_);
 #endif
-		if(!result)
-			result = mbedtls_x509_crt_parse(&certificate_, certificate, certificate_size);
-
-		if(!result)
-		{
-#if MBEDTLS_VERSION_MAJOR >= 4
-			result = mbedtls_pk_parse_key(&key_, key, key_size, nullptr, 0);
-			if(!result) result = mbedtls_pk_check_pair(&certificate_.pk, &key_);
-#elif MBEDTLS_VERSION_MAJOR == 3
-			result = mbedtls_pk_parse_key(&key_, key, key_size, nullptr, 0, mbedtls_ctr_drbg_random, &random_);
-			if(!result)
-				result = mbedtls_pk_check_pair(&certificate_.pk, &key_, mbedtls_ctr_drbg_random, &random_);
-#else
-			result = mbedtls_pk_parse_key(&key_, key, key_size, nullptr, 0);
-			if(!result) result = mbedtls_pk_check_pair(&certificate_.pk, &key_);
-#endif
-		}
-
-		if(!result)
-			result = mbedtls_ssl_conf_own_cert(&config_, &certificate_, &key_);
-
-		if(result)
-		{
-			clear();
-			initialize();
-			// x509_crt_parse can return a positive number of rejected certificates.
-			return result > 0 ? MBEDTLS_ERR_SSL_BAD_INPUT_DATA : result;
-		}
 
 #if defined(MBEDTLS_SSL_PROTO_TLS1_2) && MBEDTLS_VERSION_NUMBER >= 0x03020000
 		mbedtls_ssl_conf_min_tls_version(&config_, MBEDTLS_SSL_VERSION_TLS1_2);
+		if(tls12_only) mbedtls_ssl_conf_max_tls_version(&config_, MBEDTLS_SSL_VERSION_TLS1_2);
 #elif defined(MBEDTLS_SSL_PROTO_TLS1_2)
 		mbedtls_ssl_conf_min_version(&config_, MBEDTLS_SSL_MAJOR_VERSION_3, MBEDTLS_SSL_MINOR_VERSION_3);
+		if(tls12_only) mbedtls_ssl_conf_max_version(&config_, MBEDTLS_SSL_MAJOR_VERSION_3, MBEDTLS_SSL_MINOR_VERSION_3);
 #endif
-		// This endpoint authenticates the server; HTTP middleware owns client auth.
-		mbedtls_ssl_conf_authmode(&config_, MBEDTLS_SSL_VERIFY_NONE);
 #if defined(MBEDTLS_SSL_EARLY_DATA)
 		mbedtls_ssl_conf_early_data(&config_, MBEDTLS_SSL_EARLY_DATA_DISABLED);
 #endif
 #if defined(MBEDTLS_SSL_RENEGOTIATION)
 		mbedtls_ssl_conf_renegotiation(&config_, MBEDTLS_SSL_RENEGOTIATION_DISABLED);
 #endif
-		configured_ = true;
 		return 0;
 	}
+
+	int MbedTlsContext::loadIdentity(const std::uint8_t *certificate, std::size_t certificate_size,
+	    const std::uint8_t *key, std::size_t key_size)
+	{
+		int result = mbedtls_x509_crt_parse(&certificate_, certificate, certificate_size);
+		if(result) return result;
+
+#if MBEDTLS_VERSION_MAJOR >= 4
+		result = mbedtls_pk_parse_key(&key_, key, key_size, nullptr, 0);
+		if(!result) result = mbedtls_pk_check_pair(&certificate_.pk, &key_);
+#elif MBEDTLS_VERSION_MAJOR == 3
+		result = mbedtls_pk_parse_key(&key_, key, key_size, nullptr, 0, mbedtls_ctr_drbg_random, &random_);
+		if(!result) result = mbedtls_pk_check_pair(&certificate_.pk, &key_, mbedtls_ctr_drbg_random, &random_);
+#else
+		result = mbedtls_pk_parse_key(&key_, key, key_size, nullptr, 0);
+		if(!result) result = mbedtls_pk_check_pair(&certificate_.pk, &key_);
+#endif
+		if(result) return result;
+
+		return mbedtls_ssl_conf_own_cert(&config_, &certificate_, &key_);
+	}
+
+	int MbedTlsContext::resetOnError(int error)
+	{
+		clear();
+		initialize();
+		// x509_crt_parse can return a positive number of rejected certificates.
+		return error > 0 ? MBEDTLS_ERR_SSL_BAD_INPUT_DATA : error;
+	}
+
+#if NAWSERVER_TLS_SERVER
+	int MbedTlsServerContext::configure(const std::uint8_t *certificate, std::size_t certificate_size,
+	    const std::uint8_t *key, std::size_t key_size)
+	{
+		if(context_.configured_ || !certificate || !certificate_size || !key || !key_size)
+			return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
+
+		int result = context_.setup(MBEDTLS_SSL_IS_SERVER, false);
+		if(!result) result = context_.loadIdentity(certificate, certificate_size, key, key_size);
+		if(result) return context_.resetOnError(result);
+
+		// This endpoint authenticates the server; HTTP middleware owns client auth.
+		mbedtls_ssl_conf_authmode(&context_.config_, MBEDTLS_SSL_VERIFY_NONE);
+		context_.configured_ = true;
+		return 0;
+	}
+#endif
+
+#if NAWSERVER_TLS_CLIENT
+	MbedTlsClientContext::Trust::Trust()
+	{
+		mbedtls_x509_crt_init(&chain);
+	}
+
+	MbedTlsClientContext::Trust::~Trust()
+	{
+		mbedtls_x509_crt_free(&chain);
+	}
+
+	int MbedTlsClientContext::configure(const std::uint8_t *ca, std::size_t ca_size,
+	    const std::uint8_t *certificate, std::size_t certificate_size, const std::uint8_t *key,
+	    std::size_t key_size, bool tls12_only)
+	{
+		const bool has_identity = certificate || certificate_size || key || key_size;
+		if(context_.configured_ || !ca || !ca_size ||
+		    (has_identity && (!certificate || !certificate_size || !key || !key_size)))
+			return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
+
+		int result = context_.setup(MBEDTLS_SSL_IS_CLIENT, tls12_only);
+		if(!result) result = mbedtls_x509_crt_parse(&trust_.chain, ca, ca_size);
+		if(!result && has_identity)
+			result = context_.loadIdentity(certificate, certificate_size, key, key_size);
+
+		if(result)
+		{
+			const int error = context_.resetOnError(result);
+			mbedtls_x509_crt_free(&trust_.chain);
+			mbedtls_x509_crt_init(&trust_.chain);
+			return error;
+		}
+
+		mbedtls_ssl_conf_ca_chain(&context_.config_, &trust_.chain, nullptr);
+		mbedtls_ssl_conf_authmode(&context_.config_, MBEDTLS_SSL_VERIFY_REQUIRED);
+		// Each WSClient connect starts a new handshake and never retains tickets.
+#if defined(MBEDTLS_SSL_SESSION_TICKETS) && defined(MBEDTLS_SSL_PROTO_TLS1_2)
+		mbedtls_ssl_conf_session_tickets(&context_.config_, MBEDTLS_SSL_SESSION_TICKETS_DISABLED);
+#endif
+#if defined(MBEDTLS_SSL_SESSION_TICKETS) && defined(MBEDTLS_SSL_PROTO_TLS1_3) && defined(MBEDTLS_SSL_TLS1_3_SIGNAL_NEW_SESSION_TICKETS_DISABLED)
+		mbedtls_ssl_conf_tls13_enable_signal_new_session_tickets(&context_.config_,
+		    MBEDTLS_SSL_TLS1_3_SIGNAL_NEW_SESSION_TICKETS_DISABLED);
+#endif
+		context_.configured_ = true;
+		return 0;
+	}
+#endif
 
 	MbedTlsSession::MbedTlsSession()
 	{
@@ -123,18 +197,41 @@ namespace NaWServer::tcp::detail
 		mbedtls_ssl_free(&ssl_);
 	}
 
+#if NAWSERVER_TLS_SERVER
 	int MbedTlsSession::begin(MbedTlsServerContext &server, Transport &transport, Handle handle)
 	{
-		if(server_ || !server.configured_ || !handle.valid) return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
+		return begin(server.context_, transport, handle);
+	}
+#endif
 
-		const int result = mbedtls_ssl_setup(&ssl_, &server.config_);
+#if NAWSERVER_TLS_CLIENT
+	int MbedTlsSession::begin(MbedTlsClientContext &client, Transport &transport, Handle handle,
+	    const char *server_name)
+	{
+		if(!server_name || !*server_name) return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
+
+		int result = begin(client.context_, transport, handle);
+		if(result) return result;
+
+		// This sets the verification reference independently of the numeric TCP address.
+		result = mbedtls_ssl_set_hostname(&ssl_, server_name);
+		if(result) reset();
+
+		return result;
+	}
+#endif
+
+	int MbedTlsSession::begin(MbedTlsContext &context, Transport &transport, Handle handle)
+	{
+		if(transport_ || !context.configured_ || !handle.valid) return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
+
+		const int result = mbedtls_ssl_setup(&ssl_, &context.config_);
 		if(result)
 		{
 			reset();
 			return result;
 		}
 
-		server_ = &server;
 		transport_ = &transport;
 		handle_ = handle;
 		mbedtls_ssl_set_bio(&ssl_, this, send, receive, nullptr);
@@ -163,14 +260,13 @@ namespace NaWServer::tcp::detail
 
 	bool MbedTlsSession::hasPendingInput() const
 	{
-		return server_ && mbedtls_ssl_check_pending(&ssl_) != 0;
+		return transport_ && mbedtls_ssl_check_pending(&ssl_) != 0;
 	}
 
 	void MbedTlsSession::reset()
 	{
 		mbedtls_ssl_free(&ssl_);
 		mbedtls_ssl_init(&ssl_);
-		server_ = nullptr;
 		transport_ = nullptr;
 		handle_ = {};
 	}

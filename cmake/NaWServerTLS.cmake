@@ -1,0 +1,16 @@
+include_guard(GLOBAL)
+
+# Called only for targets that enable one or both TLS roles.
+function(nawserver_link_mbedtls target platform)
+    if(platform STREQUAL "pico")
+        if(NOT TARGET pico_mbedtls)
+            message(FATAL_ERROR "NaWServer TLS needs the Pico SDK Mbed TLS library")
+        endif()
+        target_link_libraries(${target} PRIVATE pico_mbedtls)
+    else()
+        if(NOT TARGET MbedTLS::mbedtls)
+            find_package(MbedTLS CONFIG REQUIRED)
+        endif()
+        target_link_libraries(${target} PRIVATE MbedTLS::mbedtls)
+    endif()
+endfunction()

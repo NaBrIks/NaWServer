@@ -52,6 +52,8 @@ from **30.23% to 0.00% in the 20-second window**, and API p95 from **51.3 to 78.
   `NAWSERVER_TLS_SERVER` is off by default. [TLS setup](docs/readme_tls_server_ru.md).
 - **Outgoing WebSocket.** Optional `WSClient` with application-owned buffers, masked frames
   and a client-only CMake target. `NAWSERVER_WS_CLIENT` is off by default.
+  WSS uses Mbed TLS over NaWServer's existing TCP transport and reuses the
+  RFC 6455 client. Enable it with `NAWSERVER_TLS_CLIENT` (off by default).
   [Guide and OBS control example](docs/readme_ws_client_ru.md).
 - **SSE.** Events, id/retry, heartbeat and bounded sessions.
   `NAWSERVER_SSE`, `sse::Limits`; currently at most 4 clients per `EventSource`.
@@ -175,8 +177,7 @@ budgets help leave RAM for the main application, such as LVGL. GUI headroom depe
 on the display, draw buffers and PSRAM placement.
 
 Management costs metadata, work slots and tasks. Long callbacks delay other clients;
-move lengthy work to a bounded application job with a job identifier. Outgoing WSS,
-HTTP pipelining, incoming chunked Transfer-Encoding and arbitrary deferred HTTP
+move lengthy work to a bounded application job with a job identifier. HTTP pipelining, incoming chunked Transfer-Encoding and arbitrary deferred HTTP
 completion are not implemented. Native ESP-IDF HTTPD is no longer supported.
 
 ## Demos — explore and try

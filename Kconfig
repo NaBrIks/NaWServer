@@ -24,6 +24,14 @@ config NAWSERVER_WS_CLIENT
         of server WebSocket endpoints, JSON, MCP, authentication and Wi-Fi setup.
         The application owns RX, handshake and masked TX scratch buffers.
 
+config NAWSERVER_TLS_CLIENT
+    bool "Outgoing WebSocket TLS (Mbed TLS)"
+    depends on NAWSERVER_WS_CLIENT
+    default n
+    help
+        Enable WSS in WSClient without requiring the HTTP server.
+        The application supplies trust anchors and the expected peer name.
+        Include the ESP-IDF mbedtls component with client mode enabled.
 
 config NAWSERVER_API_KEYS
     bool "Persistent API key store"
