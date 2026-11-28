@@ -25,7 +25,9 @@ flowchart TB
 `HttpServer` получает `TcpHttpBackend`; тот получает реализацию `tcp::Transport`.
 Для тестов остаётся `MemoryHttpBackend`. ESP-IDF transport работает через sockets
 SDK/lwIP и не заменяет TCP/IP стек. RP использует lwIP sockets и FreeRTOS worker.
-TLS пока отсутствует; будущий адаптер должен сохранять общий HTTP-контракт.
+Опциональный `TlsTransport` располагается между `TcpHttpBackend` и нативными
+сокетами. HTTP, WS и SSE используют общий путь; TLS ограничивает число
+незавершённых рукопожатий до допуска в HTTP. [Настройка TLS](readme_tls_server_ru.md).
 
 Callback приложения последовательный и короткий. Потоковый приём/отдача хранит
 ограниченное состояние I/O между вызовами. Это не API произвольного отложенного

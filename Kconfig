@@ -7,6 +7,15 @@ config NAWSERVER_SERVER
         Disable for an outgoing-client-only component without HTTP routing,
         listeners, server workers or connection registries.
 
+config NAWSERVER_TLS_SERVER
+    bool "Server-side TLS (Mbed TLS)"
+    depends on NAWSERVER_SERVER
+    default n
+    help
+        Enable the optional transport for HTTPS, WSS and SSE over TLS.
+        The application supplies its server certificate and private key.
+        Include the ESP-IDF mbedtls component with server mode enabled.
+
 config NAWSERVER_WS_CLIENT
     bool "Outgoing WebSocket client"
     default n

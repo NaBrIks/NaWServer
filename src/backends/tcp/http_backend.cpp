@@ -884,6 +884,11 @@ namespace NaWServer
 		if(runtime_)
 			return HttpError::InvalidState;
 
+#if NAWSERVER_TLS_SERVER
+		if(options_.transmission.enabled && !transport_.supportsQueuedTransmission())
+			return HttpError::Unsupported;
+#endif
+
 		const auto maximum = static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max());
 		if(!address_valid_ || options_.backlog <= 0 || !options_.no_progress_timeout_ms ||
 		    !options_.wait_ceiling_ms || !options_.stop_timeout_ms || !options_.close_timeout_ms ||

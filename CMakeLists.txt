@@ -5,6 +5,7 @@ if(NOT COMMAND idf_component_register)
     project(NaWServer LANGUAGES CXX)
     option(NAWSERVER_SERVER "Build HTTP server and its optional modules" ON)
     option(NAWSERVER_WS_CLIENT "Build outgoing WebSocket client" OFF)
+    option(NAWSERVER_TLS_SERVER "Build server-side TLS support (Mbed TLS)" OFF)
     option(NAWSERVER_WEBSOCKET "Build WebSocket support" ON)
     option(NAWSERVER_SSE "Build SSE support" ON)
     option(NAWSERVER_TCP_MANAGED "Build managed HTTP buffers and keep-alive" ON)
@@ -14,6 +15,9 @@ if(NOT COMMAND idf_component_register)
     set(NAWSERVER_PLATFORM "" CACHE STRING "windows, linux or pico; host is auto-detected")
     include("${CMAKE_CURRENT_LIST_DIR}/cmake/NaWServer.cmake")
     if(NOT NAWSERVER_SERVER)
+        if(NAWSERVER_TLS_SERVER)
+            message(FATAL_ERROR "NAWSERVER_TLS_SERVER needs NAWSERVER_SERVER")
+        endif()
         if(NAWSERVER_WS_CLIENT)
             include("${CMAKE_CURRENT_LIST_DIR}/cmake/NaWServerWSClient.cmake")
             nawserver_add_wsclient(nawserver PLATFORM "${NAWSERVER_PLATFORM}")
@@ -27,6 +31,9 @@ if(NOT COMMAND idf_component_register)
         return()
     endif()
     set(nawserver_arguments "")
+    if(NAWSERVER_TLS_SERVER)
+        list(APPEND nawserver_arguments TLS_SERVER)
+    endif()
     if(NAWSERVER_WS_CLIENT)
         list(APPEND nawserver_arguments WS_CLIENT)
     endif()
@@ -53,7 +60,7 @@ if(NOT COMMAND idf_component_register)
     return()
 endif()
 # One HTTP engine on every platform. IDF owns the socket/RTOS implementation;
-# no HTTPD-specific parser, lifecycle, WebSocket or TLS dependency is selected.
+# optional TLS runs on the same sockets without depending on native HTTPD.
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/NaWServerSources.cmake")
 set(nawserver_sources src/backends/tcp/platform/idf_tcp.cpp)
 if(CONFIG_NAWSERVER_SERVER)
@@ -80,6 +87,10 @@ if(CONFIG_NAWSERVER_WS_CLIENT)
     nawserver_collect_sources(nawserver_part WS_CLIENT WS_WIRE)
     list(APPEND nawserver_sources ${nawserver_part})
 endif()
+if(CONFIG_NAWSERVER_TLS_SERVER)
+    nawserver_collect_sources(nawserver_part TLS_SERVER)
+    list(APPEND nawserver_sources ${nawserver_part})
+endif()
 list(REMOVE_DUPLICATES nawserver_sources)
 set(nawserver_private_requires freertos lwip esp_timer esp_hw_support)
 if(CONFIG_NAWSERVER_API_KEYS)
@@ -93,9 +104,22 @@ idf_component_register(
     PRIV_INCLUDE_DIRS src
     PRIV_REQUIRES ${nawserver_private_requires}
 )
+if(CONFIG_NAWSERVER_TLS_SERVER)
+    # IDF expands component requirements before loading sdkconfig. A minimal
+    # image must include mbedtls explicitly when it opts into server TLS.
+    idf_build_get_property(nawserver_build_components BUILD_COMPONENTS)
+    if(NOT mbedtls IN_LIST nawserver_build_components)
+        message(FATAL_ERROR "CONFIG_NAWSERVER_TLS_SERVER needs the ESP-IDF mbedtls component in the build")
+    endif()
+    if(NOT CONFIG_MBEDTLS_TLS_SERVER)
+        message(FATAL_ERROR "CONFIG_NAWSERVER_TLS_SERVER needs Mbed TLS server mode in ESP-IDF")
+    endif()
+    idf_component_optional_requires(PRIVATE mbedtls)
+endif()
 target_compile_definitions(${COMPONENT_LIB} PUBLIC
     NAWSERVER_SERVER=$<BOOL:${CONFIG_NAWSERVER_SERVER}>
     NAWSERVER_WS_CLIENT=$<BOOL:${CONFIG_NAWSERVER_WS_CLIENT}>
+    NAWSERVER_TLS_SERVER=$<BOOL:${CONFIG_NAWSERVER_TLS_SERVER}>
     NAWSERVER_API_KEYS=$<BOOL:${CONFIG_NAWSERVER_API_KEYS}>
     NAWSERVER_AUTH=$<BOOL:${CONFIG_NAWSERVER_AUTH}>
     NAWSERVER_CLIENT_QUOTAS=$<BOOL:${CONFIG_NAWSERVER_CLIENT_QUOTAS}>

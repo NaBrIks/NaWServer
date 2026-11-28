@@ -48,6 +48,8 @@ from **30.23% to 0.00% in the 20-second window**, and API p95 from **51.3 to 78.
   chunks; the application supplies FS/SD sources and upload sinks. Requires the managed engine.
 - **WebSocket.** Text/binary messages, broadcast, fragmented input and ping/pong.
   `NAWSERVER_WEBSOCKET`; bounds through `WebSocketLimits`.
+- **Server TLS.** HTTPS, WSS and SSE over HTTPS through Mbed TLS.
+  `NAWSERVER_TLS_SERVER` is off by default. [TLS setup](docs/readme_tls_server_ru.md).
 - **Outgoing WebSocket.** Optional `WSClient` with application-owned buffers, masked frames
   and a client-only CMake target. `NAWSERVER_WS_CLIENT` is off by default.
   [Guide and OBS control example](docs/readme_ws_client_ru.md).
@@ -173,7 +175,7 @@ budgets help leave RAM for the main application, such as LVGL. GUI headroom depe
 on the display, draw buffers and PSRAM placement.
 
 Management costs metadata, work slots and tasks. Long callbacks delay other clients;
-move lengthy work to a bounded application job with a job identifier. TLS/WSS,
+move lengthy work to a bounded application job with a job identifier. Outgoing WSS,
 HTTP pipelining, incoming chunked Transfer-Encoding and arbitrary deferred HTTP
 completion are not implemented. Native ESP-IDF HTTPD is no longer supported.
 

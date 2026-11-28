@@ -12,6 +12,10 @@
 #define NAWSERVER_WS_CLIENT 0
 #endif
 
+#ifndef NAWSERVER_TLS_SERVER
+#define NAWSERVER_TLS_SERVER 0
+#endif
+
 namespace NaWServer::tcp
 {
 
@@ -160,6 +164,10 @@ namespace NaWServer::tcp
 			return writeSome(handle, bytes, size);
 		}
 		virtual bool supportsWriteLease() const { return false; }
+#if NAWSERVER_TLS_SERVER
+		// TLS retries stay with the owner of the protocol's pending write.
+		virtual bool supportsQueuedTransmission() const { return true; }
+#endif
 		virtual WriteLease acquireWrite(Handle, std::size_t, WritePolicy = {}) { return {}; }
 		virtual bool flushWrites(Handle, std::uint64_t) { return true; }
 		virtual WritePressure writePressure(Handle) const { return {}; }

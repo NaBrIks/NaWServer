@@ -47,6 +47,8 @@
   источники FS/SD и обработчики записи предоставляет приложение. Требуется managed engine.
 - **WebSocket.** Текст, бинарные сообщения, broadcast, входные фрагменты, ping/pong.
   `NAWSERVER_WEBSOCKET`, лимиты — `WebSocketLimits`.
+- **Серверный TLS.** HTTPS, WSS и SSE поверх HTTPS через Mbed TLS.
+  `NAWSERVER_TLS_SERVER` по умолчанию выключен. [Настройка TLS](docs/readme_tls_server_ru.md).
 - **Исходящий WebSocket.** Отключаемый `WSClient`, буферы приложения, маскированные кадры
   и самостоятельная CMake-цель. `NAWSERVER_WS_CLIENT` по умолчанию выключен.
   [Описание и пример управления OBS](docs/readme_ws_client_ru.md).
@@ -170,7 +172,7 @@ C3 — 400 КиБ, S3 — 512 КиБ. Проценты в подписях от�
 draw buffers и размещения в PSRAM.
 
 Плата за управляемость — метаданные, рабочие места и задачи. Долгие callbacks задерживают
-остальных; их выносят в ограниченную прикладную задачу с job-id. TLS/WSS, HTTP pipelining,
+остальных; их выносят в ограниченную прикладную задачу с job-id. Исходящий WSS, HTTP pipelining,
 входящий chunked Transfer-Encoding и произвольное отложенное завершение HTTP пока
 отсутствуют. Native ESP-IDF HTTPD больше не поддерживается.
 

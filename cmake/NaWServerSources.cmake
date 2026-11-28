@@ -25,6 +25,8 @@ set(NAWSERVER_SOURCES_TCP_RUNTIME
     src/backends/tcp/http_backend.cpp src/backends/tcp/queued_transport.cpp
     src/backends/tcp/platform/worker_signal.cpp)
 set(NAWSERVER_SOURCES_TCP_MANAGED src/backends/tcp/http_connection_manager.cpp)
+set(NAWSERVER_SOURCES_TLS_SERVER
+    src/backends/tls/mbedtls_transport.cpp src/backends/tls/mbedtls_session.cpp)
 set(NAWSERVER_SOURCES_WS_WIRE
     src/websocket/wire/frame_codec.cpp src/websocket/wire/handshake.cpp)
 set(NAWSERVER_SOURCES_TCP_WS
@@ -35,7 +37,7 @@ set(NAWSERVER_SOURCES_TCP_SSE
 
 set_property(GLOBAL PROPERTY NAWSERVER_SOURCE_ROOT "${NAWSERVER_SOURCE_ROOT}")
 foreach(group CORE AUTH API_KEYS WS SSE HTTP_WIRE TCP_SESSION TCP_REGISTRY TCP_RUNTIME TCP_MANAGED
-        WS_WIRE WS_CLIENT WS_HANDSHAKE_SERVER TCP_WS SSE_QUEUED TCP_SSE)
+        TLS_SERVER WS_WIRE WS_CLIENT WS_HANDSHAKE_SERVER TCP_WS SSE_QUEUED TCP_SSE)
     set_property(GLOBAL PROPERTY NAWSERVER_SOURCES_${group} "${NAWSERVER_SOURCES_${group}}")
 endforeach()
 
