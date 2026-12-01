@@ -125,7 +125,7 @@ PEM можно прочитать тем же способом, что и для
 собственный WebSocket-приёмник на loopback с временным CA, проверяет
 успешный обмен, отказ при неверном CA или имени сервера и mTLS.
 
-Сборка и прогон на Windows с установленным Mbed TLS и Node.js:
+Для сборки и прогона на Windows нужны Mbed TLS, Node.js и OpenSSL.
 
 ```powershell
 cmake -S tests/tls_client -B local/wss-plain -G Ninja

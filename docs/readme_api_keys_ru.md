@@ -2,9 +2,14 @@
 
 Общий модуль `NaWServer::keys` не зависит от ESP-IDF или FS. Приложение предоставляет
 Storage (две записи, durable write/read) и Random (заполнение случайными байтами).
-Store ограничен NAWSERVER_API_KEYS_MAX (по умолчанию4), label —24байта. Флаг
-NAWSERVER_API_KEYS=0 / factory NO_API_KEYS исключает модуль; AUTH и CLIENT_QUOTAS
-независимы. Ключ резервирует квоту, а права маршрута задаёт отдельная авторизация.
+`Store` ограничен числом слотов, метка занимает до 24 байт. Для исключения
+модуля используйте `NAWSERVER_API_KEYS=OFF` в CMake, `NO_API_KEYS` в фабрике
+`nawserver_add_library()` либо отключите `CONFIG_NAWSERVER_API_KEYS` в ESP-IDF.
+C++ определение `NAWSERVER_API_KEYS=0` управляет компиляцией кода, а исключением
+исходников управляет система сборки. Размер таблицы и остальные параметры
+собраны в [справочнике настроек](readme_build_flags_ru.md). Auth и квоты
+компонуются независимо. Ключ идентифицирует клиента для квоты, а права маршрута
+задаёт отдельная авторизация.
 
 Платформы: Windows/Linux — FileStorage + SystemRandom; ESP-IDF — IdfStorage
 в отдельном NVS namespace + IdfRandom; Pico — demo KeyStorage поверх LittleFS и
@@ -36,7 +41,8 @@ CBOR slots(slot,name,active,revision), maximum_slots; неготовое хра�
 с нуля. Create/rotate возвращает {slot,secret}; секрет видно в отдельном окне до
 закрытия, без localStorage/sessionStorage и без query-параметров. Операции требуют
 существующую административную BasicAuth демо. Origin проверяется при наличии.
-TLS в этой работе не добавлен: HTTP/BasicAuth и ключи передаются без шифрования.
+Демо, использующее обычный HTTP, передаёт BasicAuth и ключи без шифрования.
+Для шифрования входящего соединения приложение подключает [серверный TLS](readme_tls_server_ru.md).
 
 USB-консоль: `:keys list`, `:keys create NAME`, `:keys rotate SLOT`,
 `:keys revoke SLOT` с переводом строки. Только явная команда создания/вращения

@@ -1,6 +1,10 @@
-# SSE и синхронный Request/Response: реализованная граница
+# SSE и синхронный Request/Response: снимок интеграции
 
-19 октября 2026. Runtime — `src/sse`, публичный API — `sse.h` / `sse::EventSource`,
+Исторический снимок 19 октября 2026 года. В текущей сборке используйте
+[EventSource и TcpAdapter](readme_sse_ru.md) и [справочник флагов](readme_build_flags_ru.md).
+Ниже описана интеграция снятого с поддержки IdfAdapter.
+
+В том снимке runtime — `src/sse`, публичный API — `sse.h` / `sse::EventSource`,
 пример — `examples/sse`, тестовый стенд — `tools/sse/integration_device`.
 [Библиотечная проверка C3/LAN/browser](readme_sse_library_verification_ru.md),
 [предыдущая проверка стенда](readme_sse_integration_verification_ru.md).
@@ -8,7 +12,7 @@
 Request/Response не потребовали изменений. Generic deferred HTTP API нет.
 SSE входит в source list компонента; runtime запускается явно через start().
 
-## Использование
+## Использование в снимке 19.10.2026
 
 Terminal endpoint после существующих AuthMiddleware и route policy вызывает
 `events.open(request, response)` у `sse::EventSource`. При успехе результат содержит

@@ -1,6 +1,8 @@
 # Профили ресурсов и необязательные квоты клиентов
 
-Дата: 03.11.2026. Статус: требования и план; новые механизмы ещё не внедрены.
+Дата: 03.11.2026. Ниже сохранён план и состояние до реализации.
+Действующие настройки после разделения политики и транспорта см. в
+[справочнике флагов](../readme_build_flags_ru.md).
 Последнее решение владельца: **вся клиентская политика квот — в middleware**.
 Квоты IP/page/user/API key в TCP accept/transport не добавлять.
 Эта редакция заменяет предыдущие варианты плана с TCP admission gate.
@@ -150,7 +152,7 @@ AUTH=1/QUOTAS=1: совместное использование провере�
 Protected routes при AUTH=0 не становятся public молча: их исключают/настраивают
 явно, иначе профиль не запускается. User identity без auth не поддерживается.
 
-Текущий NAWSERVER_TCP_ADMISSION объединяет managed HTTP и optional quotas;
+На исходной точке NAWSERVER_TCP_ADMISSION объединял managed HTTP и optional quotas;
 разделить build features так, чтобы исключение quotas сохраняло buffers,
 keep-alive и нужные generic header/transport hooks. Сейчас Basic/auth source
 входит в CORE; полный compile-out authentication ещё предстоит оформить.
@@ -311,7 +313,7 @@ HTTP/parser остаются, если нужны другим включённ�
 всего Principal или mutex из библиотеки, если иной включённый модуль использует их.
 
 Одного `if (!enabled) return next()` недостаточно: это только runtime bypass.
-Сейчас auth входит в CORE, а NAWSERVER_TCP_ADMISSION объединяет policy и managed
+В исходной реализации auth входил в CORE, а NAWSERVER_TCP_ADMISSION объединял policy и managed
 transport. Разделение source groups и публичных compile definitions обязательно.
 Все единицы компиляции, включая приложение, должны видеть одинаковые определения
 функций, влияющих на layout/API. Конфликтующие профили диагностировать при сборке

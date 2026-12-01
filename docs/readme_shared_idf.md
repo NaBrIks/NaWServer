@@ -29,12 +29,15 @@ Every environment now uses the common TCP engine. Legacy environment names only
 preserve separate build/config directories. There is no HTTPD backend selector
 or HTTPD handshake dependency. Compile-check uses `IdfTransport`, `TcpHttpBackend`,
 `HttpServer` and `sse::TcpAdapter`; IDF supplies BSD/lwIP sockets and FreeRTOS.
-The component's direct platform requirements are `freertos`, `lwip`, `esp_timer`.
-TLS is not included in this migration.
+The component's direct platform requirements are `freertos`, `lwip`, `esp_timer`,
+and `esp_hw_support`. Optional API keys add `nvs_flash`. For HTTPS and outgoing
+WSS see the independent `CONFIG_NAWSERVER_TLS_SERVER` and
+`CONFIG_NAWSERVER_TLS_CLIENT` options in the [build settings reference](readme_build_flags.md).
+Both use ESP-IDF's Mbed TLS component with the appropriate role enabled.
 
 `CONFIG_NAWSERVER_AUTH` and `CONFIG_NAWSERVER_CLIENT_QUOTAS` select independent
-optional middleware features. `CONFIG_NAWSERVER_TCP_MANAGED` selects physical
-managed request buffers and keep-alive support. Configure `TcpOptions.http_memory`
+optional middleware features. `CONFIG_NAWSERVER_TCP_MANAGED` includes support for managed request buffers and
+keep-alive. Configure `TcpOptions.http_memory`
 and `TcpOptions.keep_alive` at runtime; client policy is installed through
 `HttpServer::setHeaderPipeline`, never through transport accept options.
 

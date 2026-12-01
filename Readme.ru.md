@@ -1,6 +1,6 @@
 # NaWServer
 
-[English](Readme.md) · [Документация](docs/README.md) · [Примеры](examples/) · [MIT](LICENSE)
+[English](Readme.md) · [Документация](docs/README.md) · [Флаги и расход памяти](docs/readme_build_flags_ru.md) · [Примеры](examples/) · [MIT](LICENSE)
 
 **HTTP, WebSocket и SSE на C++17 для ESP32, RP2350, Windows и Linux.**
 Один серверный движок, настраиваемые пределы памяти и клиентов, потоковые загрузки
@@ -72,7 +72,7 @@
   deadlines, перезапуск listener. `TcpOptions.keep_alive` / `recovery`.
 - **Диагностика.** Соединения, память, отказы и TX: `diagnostics()`,
   `bufferMemoryStats()`, `managedMemoryStats()`, `transmissionStats()`.
-- **Необязательные JSON/MCP.** `NAWSERVER_MCP` и ровно один reader:
+- **Необязательные JSON/MCP.** В ESP-IDF включите `CONFIG_NAWSERVER_MCP`, в `host/` — `NAWSERVER_MCP`, затем выберите ровно один reader:
   `NAWSERVER_JSON_BOUNDED`, `NAWSERVER_JSON_YYJSON` или `NAWSERVER_JSON_RAPIDJSON`.
   MCP — ограниченный профиль инструментов; workspace задаёт приложение.
 

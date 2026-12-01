@@ -1,4 +1,8 @@
-# Текущая архитектура компонента
+# Заметки об архитектуре компонента
+
+Актуальны [архитектура](../docs/readme_architecture_ru.md) и
+[справочник флагов](../docs/readme_build_flags_ru.md). Датированные разделы
+ниже описывают свои снимки.
 
 Визуализация RAM принадлежит приложению: опциональное memory_usage в summary
 сочетает реальные linker-границы данных и SDK heap samples. ESP allocator
@@ -30,7 +34,7 @@ callbacks или глобальное управление выделениям�
 без Admission. Настройки и доказательства: docs/readme_buffer_memory_ru.md и
 docs/readme_20261027_memory_manager_keepalive_ru.md.
 
-## Опциональный допуск и QoS (2026-10-27)
+## Исторический допуск и QoS (2026-10-27)
 
 Admission<N> — независимая политика без выделений, со статическими таблицами
 клиентов и разрешений. Настроенный основной ключ получает свою квоту; допущенные
@@ -46,8 +50,9 @@ HTTP jobs и WS arenas. Короткие503/429 и ограниченные ша
 выбранного приложением IPv4, не выдавая квоту основного ключа и не обходя
 аутентификацию. Все ingress/native socket ресурсы конечны: насыщение TCP отличается
 от завершённого HTTP-отказа. Компактный TCP адаптер имеет один WS на идентичность;
-приложение согласует суммарные пределы WS/SSE/socket. Исключение из сборки —
-CONFIG_NAWSERVER_TCP_ADMISSION и host build option. Демо только задают тестовые
+приложение согласует суммарные пределы WS/SSE/socket. Снимок использовал
+CONFIG_NAWSERVER_TCP_ADMISSION и его host-опцию. Текущая сборка использует
+независимые NAWSERVER_CLIENT_QUOTAS и NAWSERVER_TCP_MANAGED. Демо только задают тестовые
 конфигурации. Измеренная цена и приёмка: docs/readme_admission_ru.md и
 docs/readme_20261027_admission_qos_ru.md.
 
@@ -70,7 +75,7 @@ Capability malloc гарантирует лишь выравнивание4 ба
 См. docs/readme_buffer_memory_ru.md, docs/readme_20261027_memory_limits_tests_ru.md
 и docs/readme_20261027_tcp_rest_ws_close_ru.md.
 
-## Общий TCP-движок (2026-10-25, код и сборки P6; приёмка C3 не завершена)
+## Исторический общий TCP-движок (2026-10-25, код и сборки P6; приёмка C3 не завершена)
 
 Владелец выбрал один HTTP/WS wire engine поверх Winsock, Linux sockets и IDF
 lwIP BSD sockets с сохранением EspIdfHttpBackend как независимо выбираемого
@@ -314,6 +319,10 @@ HTTP Basic не предоставляет TLS. Тесты используют 
 
 ## WebSocket и выполнение
 
+### Исторический native HTTPD
+
+Эти параметры относятся к удалённому backend. См. [актуальные флаги](../docs/readme_build_flags_ru.md).
+
 Native WS отделён от HTTP Route. Публичный WS работает в базовой реализации;
 аутентифицированный WS не поддерживается, поскольку HTTPD может выполнить upgrade
 до callback приложения. Старой auth-обёртки/контейнера для WS нет. Нельзя утверждать,
@@ -336,6 +345,8 @@ native6 WS build отклоняется. Проверенный SDK5.4.0 это�
 Прежний WindowsHttpBackend использует Winsock и платформенные SHA-1/Base64 с одним select loop;
 memory передаёт готовые сообщения и моделирует ограниченную очередь, без wire parser.
 Контракт и результаты проверок — в docs/readme_ws_adapters_ru.md.
+
+### Заметки об общем TCP
 
 Общий TCP backend использует независимый от ОС handshake/frame codec и один
 последовательный HTTP/WS worker. Допуск WS готовит session/client/container node

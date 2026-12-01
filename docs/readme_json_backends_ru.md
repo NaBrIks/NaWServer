@@ -6,7 +6,9 @@ JSON-backend выбирается при сборке. Переключение 
 
 ## Выбор реализации
 
-При `NAWSERVER_MCP=1` должна быть выбрана ровно одна реализация:
+Полный список флагов и их значения по платформам приведены в
+[справочнике настроек](readme_build_flags_ru.md). При компиляции MCP и при
+прямом использовании JSON API должна быть выбрана ровно одна реализация:
 
 | Define | Backend в метаданных | Подпись в INFO / MCP |
 |---|---|---|
@@ -62,15 +64,16 @@ CONFIG_NAWSERVER_JSON_YYJSON=y
 и начальная арена `CONFIG_NAWSERVER_JSON_WORKSPACE_BYTES=8192`.
 Готовые overlay находятся в `examples/common/sdkconfig.{yyjson,rapidjson}.defaults`.
 
-Host CMake требует явного единственного backend. Примеры из корня репозитория
+Проект `host/` требует явного выбора одного backend при включении MCP.
+Корневой CMake-проект сам MCP не настраивает. Примеры из корня репозитория
 с уже настроенным подходящим C/C++ компилятором:
 
 ```text
-cmake -S host -B local/json-bounded -DNAWSERVER_MCP=ON -DNAWSERVER_JSON_BOUNDED=ON -DNAWSERVER_JSON_YYJSON=OFF
-cmake -S host -B local/json-yyjson -DNAWSERVER_MCP=ON -DNAWSERVER_JSON_BOUNDED=OFF -DNAWSERVER_JSON_YYJSON=ON
+cmake -S host -B local/json-bounded -DNAWSERVER_MCP=ON -DNAWSERVER_JSON_BOUNDED=ON -DNAWSERVER_JSON_YYJSON=OFF -DNAWSERVER_JSON_RAPIDJSON=OFF
+cmake -S host -B local/json-yyjson -DNAWSERVER_MCP=ON -DNAWSERVER_JSON_BOUNDED=OFF -DNAWSERVER_JSON_YYJSON=ON -DNAWSERVER_JSON_RAPIDJSON=OFF
 ```
 
-Обе реализации и yyjson собираются из имеющихся исходников. Эти команды не
+Примеры используют имеющиеся исходники. Эти команды не
 устанавливают компилятор, SDK или пакеты. Требуется реализация floating
 `std::from_chars`, поддерживающая контракт; локальный Zig/libc++19 такого overload
 не предоставил. Сборку MCP off через него нельзя считать проверкой JSON-backend.
@@ -85,10 +88,12 @@ cmake -S host -B local/json-yyjson -DNAWSERVER_MCP=ON -DNAWSERVER_JSON_BOUNDED=O
 | `CONFIG_NAWSERVER_JSON_WORKSPACE_BYTES` | `NAWSERVER_JSON_WORKSPACE_BYTES` | 2048 / 16384 / 8192 |
 | `CONFIG_NAWSERVER_MCP_OUTPUT_BYTES` | `NAWSERVER_MCP_OUTPUT_BYTES` | 2048 |
 
-В строке workspace числа относятся к bounded, yyjson, RapidJSON. В host override
-передаётся как `-DNAWSERVER_JSON_WORKSPACE_BYTES=16384`; при прямой компиляции
-аналогичный define имеет то же имя. В SDK параметры преобразуются в публичные
-C++ defines. Нельзя уменьшить фактическую арену приложения ниже настроенного
+В строке workspace числа относятся к bounded, yyjson, RapidJSON. Для bounded
+ESP-IDF по умолчанию задаёт 2048 байт, а C++ при отсутствии явного размера
+использует `8 × NAWSERVER_JSON_VALUE_CAPACITY` (2048 с 256 значениями).
+Для `host/` размер можно переопределить через
+`-DNAWSERVER_JSON_WORKSPACE_BYTES=16384`. В SDK параметры преобразуются в
+публичные C++ defines. Нельзя уменьшить фактическую арену приложения ниже настроенного
 контракта и считать endpoint готовым.
 
 `INPUT_BYTES` — предел приёма, не дополнительный входной буфер. HTTP должен
@@ -98,9 +103,8 @@ C++ defines. Нельзя уменьшить фактическую арену �
 worker. `VALUE_CAPACITY` включает ключи объектов; `OUTPUT_BYTES` вмещает весь
 ответ JSON-RPC, включая схемы tools и id.
 
-Стек обработчика на ESP настраивается отдельно:
-`CONFIG_NAWSERVER_TCP_HTTP_STACK_SIZE` для TCP и
-`CONFIG_NAWSERVER_HTTPD_STACK_SIZE` для native HTTPD. Начальный размер с MCP —
+Стек HTTP-задачи на ESP настраивается отдельно через
+`CONFIG_NAWSERVER_TCP_HTTP_STACK_SIZE`. Начальный размер с MCP —
 8192 байта, без MCP — 6144 байта. Сохранённый sdkconfig сохраняет прежний выбор;
 при миграции его нужно проверить. В полной C6-демо 6144 байта переполнялись
 как с yyjson, так и при `device_info` с bounded; обе MCP-конфигурации используют

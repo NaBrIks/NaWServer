@@ -64,8 +64,8 @@ modules, backends, demos, tests and tools. ESP-IDF Kconfig symbols use
 Use `NAWSERVER_DEMO_` for demo-specific settings. Do not introduce mixed-case
 `NaWServer_*`, shortened `NAW_*`, or unqualified project setting names.
 When discussing flags or documenting commands, write their complete real names
-(for example `NAWSERVER_TCP_ADMISSION`), never an ambiguous abbreviation such as
-`TCP_ADMISSION`. Keep source, build definitions, presets, examples and maintained
+(for example `NAWSERVER_TCP_MANAGED`), never an ambiguous abbreviation such as
+`TCP_MANAGED`. Keep source, build definitions, presets, examples and maintained
 documentation synchronized when renaming a flag. Do not rename public C++
 namespaces, CMake targets or project names merely because they contain NaWServer.
 Third-party compiler/OS/SDK-required identifiers retain their original names
@@ -142,8 +142,8 @@ the direction. Embedded MCP is an opt-in C++ endpoint with compile-time JSON
 reader selection (bounded, yyjson or RapidJSON SAX), a shared bounded writer and caller-owned
 storage. Read docs/readme_json_backends_ru.md for settings, ownership and reuse;
 docs/readme_mcp_implementation_ru.md records protocol and acceptance limits.
-The module must be build-time optional. Owner examples are `NaWServer_MCP`
-and `NaWServer_MCP_CJSON`; these do not select cJSON as the final backend.
+The module is build-time optional (`NAWSERVER_MCP`). The original sketches
+used different names; accepted settings are in [the build settings reference](docs/readme_build_flags.md).
 JSON reading/writing needs a small replaceable contract with explicit ownership
 and MCU bounds; include an independently authored C/C++ backend among candidates.
 Read docs/readme_mcp_json_requirements_ru.md before MCP/JSON design or edits.
@@ -264,7 +264,7 @@ repository unless explicitly requested.
 
 - Use the registered SeMaps MCP tools for the model, never edit registry/view files directly or create a temporary protocol client. Check graph_status before relying on extracted code facts; no C++ extractor is currently configured.
 - The owner requested the six architecture views. Read layout_guide before geometry changes, verify with get_view/render_view, and save/discard only after an explicit owner request.
-- Current architecture: docs/readme_architecture_ru.md. The next pipeline and fixed Basic provider are implemented; dynamic stores/roles and CONFIG_NAWSERVER_* remain ideas.
+- See the [current architecture](docs/readme_architecture_ru.md) and the [build settings reference](docs/readme_build_flags.md).
 
 ## New API requirements (owner decision, 2026-10-18)
 

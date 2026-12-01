@@ -123,7 +123,8 @@ const auto result = reloadPem(tls, "server.pem", "server-key.pem");
 на свободном loopback-порту, делает собственные временные сертификаты и
 использует обычные протоколы HTTPS, WSS и SSE.
 
-На Windows из настроенного C++ shell, где доступны CMake, Ninja, Node.js и OpenSSL:
+На Windows используйте настроенный C++ shell с CMake, Ninja, OpenSSL и Node.js,
+в котором доступны `tls.getCACertificates()` и `tls.setDefaultCACertificates()`.
 
 ```powershell
 cmake -S tests/tls_server -B local/tls-server/plain -G Ninja

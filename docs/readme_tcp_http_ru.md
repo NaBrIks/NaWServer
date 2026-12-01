@@ -1,15 +1,14 @@
 # Общие HTTP/WS/SSE через TCP
 
-Текущий этап: P6 в работе, 25 октября 2026. Общие HTTP/1.0/1.1, WS wire engine и SSE
-работают на Windows/Linux; добавлены конкретный IDF/lwIP transport, private FreeRTOS
-worker и выбор TCP/HTTPD при сборке. Route/middleware/handlers, Request/Response
-и canonical SSE encoder/Sessions/bridge сохраняются. Native HTTPD использует свой
-SDK wire/runtime. P6 ещё не закрыт; функциональные наблюдения C3, SDK-сборки,
-нагрузочная проверка и длительная приёмка учитываются отдельно.
-Текущий приоритет владельца — рабочий MVP на C3; Windows/Linux используются для
-быстрых направленных проверок. Матрица из 16 SDK-профилей ниже относится к checkpoint
-до safer-close; текущий код пересобран только в двух полных TCP-профилях SDK5/6.
-Свежие проверки и расходы: [поэтапный отчёт](readme_tcp_engine_verification_ru.md).
+Штатный сервер на поддерживаемых платформах использует общий TCP-движок.
+В ESP-IDF компоненты подключаются через `tcp::IdfTransport`, `TcpHttpBackend`
+и `HttpServer`; для SSE дополнительно нужен `sse::TcpAdapter`. Пример есть в
+[compile_check](../examples/compile_check/main/main.cpp). Настройки сборки см.
+в [справочнике настроек](readme_build_flags_ru.md), устройство текущей реализации —
+в [архитектуре](readme_architecture_ru.md).
+
+Матрица P6 ниже относится к снимкам октября 2026 года. Старый выбор HTTPD
+сохранён только в [истории проверок](readme_tcp_engine_verification_ru.md).
 
 ## Композиция на host
 
@@ -154,144 +153,33 @@ HTTP limits задаются
 exchange deadline5000ms. Это отдельные OS и storage budgets; backlog не равен
 точному количеству активных сокетов.
 
-## Композиция ESP-IDF и выбор сборки
+## Композиция в ESP-IDF
 
-Общий `HttpServer` заимствует выбранный backend. Для TCP это `TcpHttpBackend` и
-конкретный `tcp::IdfTransport`; для HTTPD — `EspIdfHttpBackend`. `Server` остаётся
-native HTTPD facade и используется в HTTPD-сборке: переключатель Kconfig не
-превращает его в TCP server. Общего Wi-Fi/RTOS/storage HAL нет.
+В приложении используйте `tcp::IdfTransport` из
+`<NaWServer/backends/esp_idf_tcp.h>`, `TcpHttpBackend` и общий `HttpServer`.
+[Пример compile_check](../examples/compile_check/main/main.cpp) показывает эти
+объекты и маршруты. Доступ из LAN требует явного bind на IP интерфейса или
+`0.0.0.0`; штатный default — loopback.
 
-Минимальная HTTP-композиция; инициализация SDK и вызовы start/begin выполняются
-позже из application owner:
+Инициализацию сети, event loop и хранилищ выполняет приложение. Затем оно
+запускает транспорт и сервер, проверяя результат каждого шага. Для SSE
+создайте `sse::TcpAdapter{backend}` и `sse::EventSource` по
+[руководству SSE](readme_sse_ru.md). WS подключается через `WebSocketEndpoint`
+в таблице маршрутов. Остановка выполняется владельцем вне callback
+в [описанном выше порядке](#остановка-и-повторный-запуск-проверка-02112026).
 
-```cpp
-#include "sdkconfig.h"
-#include <NaWServer/http_server.h>
-#include <NaWServer/route.h>
-#if CONFIG_NAWSERVER_BACKEND_TCP
-#include <NaWServer/backends/esp_idf_tcp.h>
-#include <NaWServer/backends/tcp.h>
-#else
-#include <NaWServer/backends/esp_idf.h>
-#endif
+Для HTTP без входящих WS и SSE выключите `CONFIG_NAWSERVER_WEBSOCKET`
+и `CONFIG_NAWSERVER_SSE` в профиле приложения. Для защищённого входящего
+соединения используйте [серверный TLS](readme_tls_server_ru.md).
+[Полный набор настроек](readme_build_flags_ru.md) описывает зависимости,
+значения по умолчанию и различия IDF и CMake.
 
-using namespace NaWServer;
+## Исторический контракт TCP и владение ресурсами
 
-#if CONFIG_NAWSERVER_BACKEND_TCP
-static tcp::IdfTransport transport;
-static TcpOptions makeTcpOptions()
-{
-	TcpOptions options;
-	options.bind_address = "0.0.0.0";
-	options.port = 80;
-	return options;
-}
-
-static TcpHttpBackend backend{transport, makeTcpOptions()};
-#else
-static EspIdfHttpBackend backend{80};
-#endif
-
-static SendResult health(Response &response)
-{
-	return response.text(200, "ready");
-}
-
-static Route health_route{"/health", HttpMethod::Get, health};
-static HandlerBase *const routes[]{&health_route};
-static HttpServer server{backend, routes};
-```
-
-Для SSE добавить явный adapter и EventSource, затем обычный Route с `events.open`,
-как в host-примере. В TCP-сборке это `sse::TcpAdapter{backend}` из
-`<NaWServer/backends/tcp_sse.h>`, в native — `sse::IdfAdapter` из
-`<NaWServer/backends/esp_idf_sse.h>`. `sse::EventSource` заимствует выбранный adapter.
-WS подключается прежним `WebSocketEndpoint`; callbacks и ограничения задаёт
-приложение до begin. Полная композиция с общими demo routes находится в
-[minimal sample](../examples/minimal/main/main.cpp); он требует включённых WS и SSE.
-
-Конструкторы не создают сокеты или задачи. Application owner сначала выполняет
-SDK prerequisites, включая `esp_netif_init()`, и отдельно настраивает сеть.
-После этого: TCP `transport.start()` → при наличии SSE `events.start()` →
-`server.begin()`. Проверять результат каждого шага; HTTPD не требует TCP transport.
-Инициализация Wi-Fi, credentials, event loop, NVS и монтирование storage остаются
-за приложением. Для доступа из LAN TCP bind нужно явно сменить с loopback на
-нужный numeric IPv4, например `0.0.0.0`.
-
-Остановка владельцем: прекратить publishers и application poll/admission →
-успешно drain `events.stop(timeout_ms)` → успешно `server.end()` → для TCP успешно
-`transport.stop()`. При false/CleanupRequired сохранить зависимости и повторять
-только разрешённый cleanup. Не выполнять end из HTTP/WS callback. Native и TCP
-SSE lifecycle не взаимозаменяемы; TCP restart opt-in описан ниже.
-
-В IDF menuconfig появился раздел `NaWServer`:
-
-| Параметр | Назначение |
-|---|---|
-| `CONFIG_NAWSERVER_BACKEND_HTTPD` | Native HTTPD; default choice |
-| `CONFIG_NAWSERVER_BACKEND_TCP` | Общий TCP backend; выбрать ровно один backend |
-| `CONFIG_NAWSERVER_WEBSOCKET` | WS выбранного backend; default y при доступной capability |
-| `CONFIG_NAWSERVER_SSE` | SSE encoder/queue и adapter выбранного backend; default y |
-
-Native WS также требует `CONFIG_HTTPD_WS_SUPPORT=y`: NaWServer не включает этот SDK
-флаг автоматически. **Для SDK с API post-handshake callback, включая IDF 5.5.6
-и 6.x, дополнительно нужен `CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y`.**
-Эти SDK после HTTP 101 не вызывают обычный URI handler; открытие сессии
-привязывается через post-handshake callback. Без флага сборка явно отклоняется:
-CMake проверяет API выбранного SDK, а не только major version. В ранее
-проверенном SDK 5.4.0 этот API отсутствует и параметр не используется.
-TCP WS не зависит от обоих HTTPD-флагов. При отключённом SSE не компилируются его
-encoder/queue/adapters; WS-only TCP не подтягивает SSE encoder.
-
-Пример отдельного `sdkconfig.tcp-http.defaults` для HTTP-only:
-
-```text
-CONFIG_NAWSERVER_BACKEND_TCP=y
-# CONFIG_NAWSERVER_BACKEND_HTTPD is not set
-# CONFIG_NAWSERVER_WEBSOCKET is not set
-# CONFIG_NAWSERVER_SSE is not set
-```
-
-В активированном окружении нужного SDK, из application project:
-
-```text
-idf.py -B build/tcp-http -DIDF_TARGET=esp32c3 -DSDKCONFIG=sdkconfig.tcp-http "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.tcp-http.defaults" build
-```
-
-SDKCONFIG и build directory должны быть отдельными для каждого профиля. Существующий
-SDKCONFIG с выбором backend имеет приоритет над defaults; отсутствие новой настройки
-позволяет использовать defaults и их target-specific sidecars. Противоречивый выбор
-отклоняется. IDF раскрывает component requirements до Kconfig, поэтому ранний выбор
-зависимостей дополнительно сверяется с итоговым config; при расхождении требуется
-reconfigure, сборка с неверным набором зависимостей не принимается. Для параллельных
-SDK5/SDK6 проверенная процедура использует также отдельные application project
-directories, чтобы component manager не перезаписывал общий `dependencies.lock`.
-
-Для standalone минимального проекта граф ограничивался `set(COMPONENTS main)` до
-`include($ENV{IDF_PATH}/tools/cmake/project.cmake)`. Его main component требует
-`NaWServer` и `esp_netif`. TCP branch самого компонента требует только
-`freertos/lwip/esp_timer`, без `esp_http_server` и `esp-tls`. Отсутствие HTTPD/TLS
-проверено в фактических graphs/ELF; другие зависимости настоящего application
-project могут самостоятельно добавить эти SDK components. Native `Server` либо
-прямое использование HTTPD не относится к TCP-only composition.
-
-На IDF `IdfTransport` повторно задаёт конечный `SO_SNDTIMEO=50ms` перед shutdown/close.
-Обычный cleanup больше не вызывает отдельный shutdown: HTTP/WS выполняют bounded
-discard до одного close владельцем, SSE — registry close. Сам Transport.shutdownWrite
-сохраняет настоящую семантику half-close для явных вызовов и не заменён на no-op.
-Это ограничивает lwIP FIN-memory-pressure wait, но не задаёт hard50ms: SDK TCP poll
-около500ms, mailbox/scheduler и пользовательский callback добавляют своё время.
-Guard failure не вызывает native close; неизвестная ошибка сохраняет владение.
-Нет linger0, private TCP abort или бесконечного retry.
-
-## Подмножество протокола и lifetime
-
-Обычный HTTP: один request на connection, Content-Length, Connection:close.
-Успешные WS/SSE переходят к отдельному владельцу соединения. HTTP и WS callbacks
-последовательны; один HTTP workspace переиспользуется после окончания callback
-и синхронного send. В исходном этапе keep-alive отсутствовал; текущий опциональный bounded keep-alive описан в readme_20261027_memory_manager_keepalive_ru.md. Pipelining, chunked upload, Expect, TLS и streaming
-upload не реализованы. Подробная policy отказов — в
-[контрактах](plans/PLAN_20261024_nawserver_tcp-engine-contracts.md).
+Ниже описан исходный синхронный профиль P6. Для текущей версии используйте
+[ограниченный keep-alive и потоковые тела](readme_20261103_portable_revision_ru.md)
+и [серверный TLS](readme_tls_server_ru.md). Контракты исходного профиля —
+в [плане](plans/PLAN_20261024_nawserver_tcp-engine-contracts.md).
 
 Request видит полностью прочитанное bounded body. TCP читает в один переиспользуемый
 body workspace и передаёт borrowed view: coalesced prefix копируется один раз,
@@ -394,7 +282,7 @@ Host/minimal owner loops вызывают этот poll и прекращают 
 browser fixture делает ограниченный retry только такого ответа. Queued/HTTP200
 не повторяется. Core SSE Busy/queue policy от этого не меняется.
 
-## Историческая SDK build matrix и текущие MVP-сборки
+## Историческая SDK build matrix и MVP-сборки P6
 
 До safer-close для C3 собраны HTTP-only, WS без SSE, SSE без WS и WS+SSE для двух
 backend и двух точных SDK:16 профилей. Эта таблица — исторический checkpoint,
@@ -491,7 +379,7 @@ global buffer. Static/compiler sizes не заменяют фактически�
 приоритета config/defaults/target sidecars. Host CMake regression проверяет те же
 контракты выбора через mocks; она не подменяет SDK configure/link/runtime.
 
-## Текущие наблюдения C3 и аппаратные границы
+## Наблюдения C3 на снимке P6 и аппаратные границы
 
 Для текущих safer-close TCP-сборок разрешённой C3 на IDF5.4.0 и IDF6.0.3 получены
 PASS: on-device response 89 / loopback 63 / lifecycle 30, LAN HTTP/WS, response probe

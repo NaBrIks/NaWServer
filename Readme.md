@@ -1,6 +1,6 @@
 # NaWServer
 
-[Русский](Readme.ru.md) · [Documentation](docs/README.md) · [Examples](examples/) · [MIT](LICENSE)
+[Русский](Readme.ru.md) · [Documentation](docs/README.md) · [Build flags and memory costs](docs/readme_build_flags.md) · [Examples](examples/) · [MIT](LICENSE)
 
 **HTTP, WebSocket and SSE in C++17 for ESP32, RP2350, Windows and Linux.**
 One server engine, configurable memory and client limits, streaming transfers and
@@ -73,7 +73,7 @@ from **30.23% to 0.00% in the 20-second window**, and API p95 from **51.3 to 78.
   listener restart. `TcpOptions.keep_alive` / `recovery`.
 - **Diagnostics.** Connections, memory, rejections and TX: `diagnostics()`,
   `bufferMemoryStats()`, `managedMemoryStats()`, `transmissionStats()`.
-- **Optional JSON/MCP.** `NAWSERVER_MCP` and exactly one reader:
+- **Optional JSON/MCP.** Enable `CONFIG_NAWSERVER_MCP` in ESP-IDF or `NAWSERVER_MCP` in `host/`, then select exactly one reader:
   `NAWSERVER_JSON_BOUNDED`, `NAWSERVER_JSON_YYJSON` or `NAWSERVER_JSON_RAPIDJSON`.
   MCP implements a bounded tools profile; the application supplies its workspace.
 
@@ -177,8 +177,8 @@ budgets help leave RAM for the main application, such as LVGL. GUI headroom depe
 on the display, draw buffers and PSRAM placement.
 
 Management costs metadata, work slots and tasks. Long callbacks delay other clients;
-move lengthy work to a bounded application job with a job identifier. HTTP pipelining, incoming chunked Transfer-Encoding and arbitrary deferred HTTP
-completion are not implemented. Native ESP-IDF HTTPD is no longer supported.
+move lengthy work to a bounded application job with a job identifier. HTTP pipelining,
+incoming chunked Transfer-Encoding and arbitrary deferred HTTP completion are not implemented. Native ESP-IDF HTTPD is no longer supported.
 
 ## Demos — explore and try
 

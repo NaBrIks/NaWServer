@@ -1,10 +1,10 @@
 # Embedded MCP и bounded JSON — реализация 2026-10-26
 
-JSON теперь выбирается при сборке: bounded либо yyjson 0.13.0, с общим
-ограниченным writer и одинаковым контрактом значений. Размеры и лимиты задаются
-через define/Kconfig; API больше не раскрывает Token offsets. Актуальный
-[JSON-контракт и настройки](readme_json_backends_ru.md) заменяют первоначальный
-bounded-only API, описанный в историческом разделе ниже.
+JSON-ридер выбирается при сборке: bounded, yyjson или RapidJSON SAX. Все три
+используют общий ограниченный writer и одинаковый контракт значений. Размеры,
+лимиты, настройки сборки и значения по умолчанию описаны в
+[справочнике настроек](readme_build_flags_ru.md). [Контракт JSON API](readme_json_backends_ru.md)
+заменил первоначальный bounded-only API, описанный в историческом разделе ниже.
 
 Текущий интерфейс — отдельная страница `#mcp`. В полных демо доступны
 `device_info`, `echo`, `experiment_status` и `experiment_set`; весь `/mcp`
@@ -138,18 +138,18 @@ MALLOC_CAP_SPIRAM|8BIT до server.begin; Endpoint/atomic guard остаются
 не объявляются. Stack включает fixed headers и ограниченную recursive parser depth;
 точные MCU high-water/Flash/RAM выводы требуют build/device measurements.
 
-## Конфигурация и проверки
+## Историческая конфигурация и проверки первого bounded-only снимка
 
-Отсутствующий `NAWSERVER_MCP` =0, `-DNAWSERVER_MCP` =1. Флаги только0/1.
-MCP=1 требует NAWSERVER_JSON_BOUNDED=1; unsupported CJSON selection при MCP=1
-даёт понятную ошибку. Backend selection сам MCP не включает. IDF Kconfig
-CONFIG_NAWSERVER_MCP defaultn и CONFIG_NAWSERVER_JSON_BOUNDED отображаются в те же
-public defines; disabled не компилирует parser/MCP и demo glue buffers/routes.
-JSON API также можно собирать отдельно явно выбранным source без MCP.
+На этом этапе включённый `NAWSERVER_MCP` требовал `NAWSERVER_JSON_BOUNDED=1`.
+Текущая сборка требует ровно один из трёх ридеров; сам выбор ридера MCP не
+включает. Актуальные аргументы ESP-IDF и CMake см. в
+[справочнике настроек](readme_build_flags_ru.md). JSON API можно собирать
+независимо от MCP, явно выбрав ридер.
 
 Enabled build profiles: showcase c3_tcp_mcp/c3_tcp_mcp_idf6, C6 c6_tcp_mcp,
 S3 s3_tcp_mcp. Они используют отдельные sdkconfig paths и defaults overlay;
-обычные profiles оставлены MCP-off. HTTPD и TCP используют общий handler.
+обычные profiles оставлены MCP-off. В этом снимке HTTPD и TCP использовали
+общий handler; выбор HTTPD в текущей сборке удалён.
 
 Host corpus — tools/mcp, CMake C++17, MSVC /W4 /WX. На checkpoint **135 checks**
 passed: strict grammar, exact64 boundaries, escaped duplicate keys, UTF-8/surrogates/

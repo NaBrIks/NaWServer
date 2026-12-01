@@ -8,9 +8,10 @@ WS, SSE и admission. Наличие файла в каталоге само п�
 ## Обычный CMake
 
 Для Windows/Linux можно подключить корень через `add_subdirectory` и связать
-приложение с `NaWServer::NaWServer`. При самостоятельной конфигурации доступны
-`NAWSERVER_WEBSOCKET`, `NAWSERVER_SSE`, `NAWSERVER_TCP_MANAGED`, `NAWSERVER_AUTH`, `NAWSERVER_CLIENT_QUOTAS` и выбор
-`NAWSERVER_PLATFORM`. Автоматически определяется только host Windows/Linux.
+приложение с `NaWServer::NaWServer`. Опции корневого проекта, `host/`, фабрик и
+ESP-IDF различаются. Полные списки, значения по умолчанию и условия включения
+собраны в [справочнике настроек](readme_build_flags_ru.md). Автоматически
+определяется только host Windows/Linux.
 
 Для нескольких явно составленных целей можно подключить
 `cmake/NaWServer.cmake` и вызвать:
@@ -20,8 +21,9 @@ nawserver_add_library(device_server PLATFORM pico)
 target_link_libraries(application PRIVATE device_server)
 ```
 
-Функция принимает `PLATFORM windows|linux|pico`, флаги `NO_WEBSOCKET`, `NO_SSE`
-и `MANAGED`, `NO_AUTH`, `NO_CLIENT_QUOTAS`. Без MANAGED исключается управляемый connection manager; policy и аутентификация независимы.
+Вызов фабрики выше создаёт серверную цель. Для исходящего клиента без сервера
+используйте `nawserver_add_wsclient()`. Точные аргументы и матрица возможностей
+приведены в [справочнике настроек](readme_build_flags_ru.md).
 Выбранные compile definitions распространяются на потребителей цели, поскольку
 платформенный выбор синхронизации влияет на размещение внутренних членов классов.
 

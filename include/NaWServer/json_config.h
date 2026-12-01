@@ -3,8 +3,8 @@
 
 #pragma once
 #include "detail/configuration_names.h"
-// Selection does not enable MCP. CMake/Kconfig selects bounded by default;
-// explicit compiler users select exactly one reader implementation.
+// Selection does not enable MCP. The ESP-IDF Kconfig choice defaults to
+// bounded; CMake's host harness and direct compiler builds require a reader.
 #ifndef NAWSERVER_JSON_BOUNDED
 #define NAWSERVER_JSON_BOUNDED 0
 #endif

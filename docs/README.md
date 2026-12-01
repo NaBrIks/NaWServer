@@ -1,5 +1,8 @@
 # Документация NaWServer
 
+- **[Флаги и константы сборки](readme_build_flags_ru.md)** / [Build flags](readme_build_flags.md).
+- [Flash/RAM по отдельным функциям](readme_build_flags_memory_ru.md) / [Flash and RAM by feature](readme_build_flags_memory.md).
+- [Настройки примеров, стендов и утилит](readme_build_flags_profiles_ru.md) / [Demo and tool settings](readme_build_flags_profiles.md).
 - [WSClient — исходящий WebSocket и управление OBS](readme_ws_client_ru.md).
 
 - [English README](../Readme.md) / [Русское README](../Readme.ru.md): возможности, переключатели, измерения и ограничения.
@@ -50,12 +53,12 @@
 - [Историческая точка продолжения на25 октября; P5 уже завершён, дальше P6](plans/PLAN_20261024_nawserver_tcp-engine-resume.md).
 - [P6: фактическая SDK/adapter подготовка и открытая lwIP close policy](plans/PLAN_20261025_nawserver_idf-tcp-adapter.md).
 
-- [Решение: общий HTTP/WS через TCP и выбор IDF HTTPD](adr/ADR_20261024_nawserver_shared-tcp-http-engine.md).
+- [Историческое решение: общий HTTP/WS через TCP и выбор IDF HTTPD](adr/ADR_20261024_nawserver_shared-tcp-http-engine.md).
 - [Исследование: границы, копии, память, риски и IDF 5/6](reviews/2026-10-24_shared-tcp-http-engine.md).
 - [Спецификация TCP/HTTP/WS/SSE для реализации](plans/PLAN_20261024_nawserver_tcp-engine-contracts.md).
 - [Этапы реализации, полная приёмка, нагрузка МК и Linux рядом с ioBroker](plans/PLAN_20261024_nawserver_tcp-engine-implementation.md).
 
-[Текущая реализация и проверки по этапам](readme_tcp_engine_verification_ru.md):
+[Исторические проверки по этапам](readme_tcp_engine_verification_ru.md):
 P0–P5 выполнены; [общие TCP HTTP/WS/SSE и композиция](readme_tcp_http_ru.md)
 проверены в ограниченном C3 MVP под IDF5.4.0/6.0.3. Полная приёмка P6 и
 нагрузочные/длительные проверки P7 остаются открытыми. Исторические результаты
@@ -102,7 +105,7 @@ P0–P5 выполнены; [общие TCP HTTP/WS/SSE и композиция]
 - [Реализованный middleware: три формы цепочек и статические маршруты](readme_middleware_ru.md).
 - [Проверки нового middleware](readme_middleware_verification_ru.md).
 - [Обновление трёх карт под next pipeline](reviews/2026-10-18_semaps-next-pipeline.md).
-- [Идея следующего этапа: опциональные HTTPS и WSS](ideas/IDEA_20261018_nawserver_optional-https.md).
+- [Историческая идея, теперь реализовано: опциональные HTTPS и WSS](ideas/IDEA_20261018_nawserver_optional-https.md).
 
 - [Тело запроса: raw, своя память, std::array и vector](readme_request_body_ru.md).
 - [Проверка body API на C3](readme_request_body_verification_ru.md).

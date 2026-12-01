@@ -1,4 +1,8 @@
-# Current component architecture
+# Component architecture notes
+
+Use the [current architecture](../docs/readme_architecture_ru.md) and
+[build settings reference](../docs/readme_build_flags.md) for current behavior
+and flag names. Dated sections below preserve their own snapshots.
 
 Demo RAM visualization is application-owned: optional memory_usage in summary
 combines actual linker data boundaries and SDK heap samples. The ESP buffer
@@ -29,7 +33,7 @@ SDK allocation control. The compiled scheduler can be used without Admission.
 See docs/readme_buffer_memory_ru.md and
 docs/readme_20261027_memory_manager_keepalive_ru.md for configuration and evidence.
 
-## Optional admission and QoS (2026-10-27)
+## Historical admission and QoS (2026-10-27)
 
 Admission<N> is an allocation-free independent policy with static client and
 permit tables. A configured primary key has its own quota, and admitted shared
@@ -46,7 +50,7 @@ application-selected IPv4 without granting the primary key quota or bypassing
 authentication. All ingress/native socket resources remain finite: raw TCP
 saturation differs from completed HTTP rejection. The compact TCP adapter has
 one WS per identity; applications coordinate total WS/SSE/socket ceilings.
-Compile-out options are CONFIG_NAWSERVER_TCP_ADMISSION and the host build option.
+That snapshot used CONFIG_NAWSERVER_TCP_ADMISSION and its host option. The current build uses independent NAWSERVER_CLIENT_QUOTAS and NAWSERVER_TCP_MANAGED settings.
 Demos only supply test configurations. See docs/readme_admission_ru.md and
 docs/readme_20261027_admission_qos_ru.md for measured cost and acceptance.
 
@@ -69,7 +73,7 @@ has timeouts. Neither increased free RAM nor these short runs prove soak accepta
 See docs/readme_buffer_memory_ru.md, docs/readme_20261027_memory_limits_tests_ru.md
 and docs/readme_20261027_tcp_rest_ws_close_ru.md.
 
-## Shared TCP engine (2026-10-25, P6 code/builds; C3 acceptance incomplete)
+## Historical shared TCP engine (2026-10-25, P6 code/builds; C3 acceptance incomplete)
 
 The owner selected one HTTP/WS wire engine over Winsock, Linux sockets and IDF
 lwIP BSD sockets, retaining EspIdfHttpBackend as an independently selectable
@@ -297,6 +301,10 @@ Basic does not supply TLS. Tests use public fixture values, never device secrets
 
 ## WebSocket and execution
 
+### Historical native HTTPD baseline
+
+These settings apply only to the former HTTPD backend. See the [current build flags](../docs/readme_build_flags.md).
+
 Native WS is separate from HTTP Route. Public WS works in the baseline; authenticated
 WS remains unsupported because HTTPD can upgrade before the application callback.
 There is no legacy auth wrapper/container to wrap WS. Do not claim that an HTTP
@@ -319,6 +327,8 @@ builds without that flag are rejected. Tested SDK5.4.0 does not use this option.
 The older WindowsHttpBackend uses Winsock and platform SHA-1/Base64, with one serialized select loop;
 memory supplies decoded messages and deterministic bounded send queues, not wire parsing.
 See docs/readme_ws_adapters_ru.md for the contract and measured evidence.
+
+### Shared TCP notes
 
 The shared TCP backend uses the OS-independent handshake/frame codec and one
 serialized HTTP/WS worker. WS admission prepares the session/client/container node
