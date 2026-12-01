@@ -2,6 +2,9 @@
 #include "demo_assets.hpp"
 #include "wifi_config.h"
 #include "hardware/flash.h"
+#if NAWSERVER_DEMO_RP_HDMI
+#include "pico/bootrom.h"
+#endif
 #include "pico/flash.h"
 #include "pico/stdlib.h"
 #include <algorithm>
@@ -80,18 +83,45 @@ namespace rp_demo
 			return true;
 		}
 
-		bool blank(std::uint32_t offset, std::uint32_t size)
+		bool readFlash(std::uint32_t offset, void *bytes, std::uint32_t size)
+        {
+#if NAWSERVER_DEMO_RP_HDMI
+            const cflash_flags_t flags{(CFLASH_OP_VALUE_READ << CFLASH_OP_LSB) |
+                (CFLASH_SECLEVEL_VALUE_SECURE << CFLASH_SECLEVEL_LSB) |
+                (CFLASH_ASPACE_VALUE_STORAGE << CFLASH_ASPACE_LSB)};
+            return rom_flash_op(flags, XIP_BASE + offset, size,
+                static_cast<std::uint8_t *>(bytes)) == PICO_OK;
+#else
+            std::memcpy(bytes, reinterpret_cast<const void *>(XIP_BASE + offset), size);
+            return true;
+#endif
+        }
+
+        bool matchesFlash(std::uint32_t offset, const std::array<std::uint8_t, 256> &expected)
+        {
+            std::array<std::uint8_t, 256> actual;
+            return readFlash(offset, actual.data(), actual.size()) && actual == expected;
+        }
+
+        bool blank(std::uint32_t offset, std::uint32_t size)
 		{
-			const auto *bytes = reinterpret_cast<const std::uint8_t *>(XIP_BASE + offset);
-			return std::all_of(bytes, bytes + size, [](std::uint8_t value) { return value == 0xff; });
+			std::array<std::uint8_t, 256> bytes;
+            while(size)
+            {
+                const auto count = std::min<std::uint32_t>(size, bytes.size());
+                if(!readFlash(offset, bytes.data(), count) ||
+                    !std::all_of(bytes.begin(), bytes.begin() + count, [](std::uint8_t value) { return value == 0xff; }))
+                    return false;
+                offset += count;
+                size -= count;
+            }
+            return true;
 		}
 
 		int readBlock(const lfs_config *, lfs_block_t block, lfs_off_t offset, void *bytes, lfs_size_t size)
 		{
 			if(block >= filesystem_bytes / FLASH_SECTOR_SIZE || offset + size > FLASH_SECTOR_SIZE) return LFS_ERR_IO;
-			std::memcpy(bytes, reinterpret_cast<const void *>(XIP_BASE + filesystem_offset +
-			    block * FLASH_SECTOR_SIZE + offset), size);
-			return 0;
+			return readFlash(filesystem_offset + block * FLASH_SECTOR_SIZE + offset, bytes, size) ? 0 : LFS_ERR_IO;
 		}
 
 		int programBlock(const lfs_config *, lfs_block_t block, lfs_off_t offset, const void *bytes, lfs_size_t size)
@@ -136,13 +166,15 @@ namespace rp_demo
 		needs_initialization_ = !mounted_;
 		// Only an entirely erased partition is initialized automatically. A mount
 		// failure on nonblank storage is reported without destroying its contents.
-		if(!mounted_ && blank(filesystem_offset, filesystem_bytes))
+		#if !NAWSERVER_DEMO_RP_HDMI
+        if(!mounted_ && blank(filesystem_offset, filesystem_bytes))
 		{
 			mounted_ = lfs_format(&filesystem_, &configuration_) == 0 &&
 			    lfs_mount(&filesystem_, &configuration_) == 0;
 			needs_initialization_ = !mounted_;
 		}
-		loadSettings();
+		#endif
+        loadSettings();
 		return mounted_;
 	}
 
@@ -262,8 +294,8 @@ namespace rp_demo
 		{
 			Record record;
 			Commit commit;
-			std::memcpy(&record, reinterpret_cast<const void *>(XIP_BASE + offset), sizeof(record));
-			std::memcpy(&commit, reinterpret_cast<const void *>(XIP_BASE + offset + 256), sizeof(commit));
+			if(!readFlash(offset, &record, sizeof record) || !readFlash(offset + 256, &commit, sizeof commit))
+                continue;
 			if(record.magic != record_magic || record.schema != 1 || record.size != sizeof(DeviceSettings) ||
 			    commit.magic != commit_magic || commit.generation != record.generation ||
 			    record.checksum != commit.checksum || record.checksum != checksum(&record.settings, sizeof(record.settings)))
@@ -312,9 +344,9 @@ namespace rp_demo
 		std::memcpy(body.data(), &record, sizeof(record));
 		std::memcpy(publication.data(), &commit, sizeof(commit));
 		if(!program(offset, body.data(), 256) ||
-		    std::memcmp(reinterpret_cast<const void *>(XIP_BASE + offset), body.data(), 256) ||
+		    !matchesFlash(offset, body) ||
 		    !program(offset + 256, publication.data(), 256) ||
-		    std::memcmp(reinterpret_cast<const void *>(XIP_BASE + offset + 256), publication.data(), 256)) return false;
+		    !matchesFlash(offset + 256, publication)) return false;
 		settings_ = settings;
 		generation_ = record.generation;
 		current_record_ = offset;

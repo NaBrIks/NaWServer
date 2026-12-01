@@ -186,8 +186,9 @@ incoming chunked Transfer-Encoding and arbitrary deferred HTTP completion are no
   live WS/SSE and an HTTP/CBOR lab. Includes a local simulator requiring no board.
 - **[S3 with a 7″ touchscreen](examples/touch_lcd7/README.md)** — web dashboard,
   LCD control through LVGL and touch checks.
-- **[Pico 2 W / RP2350](examples/rp2350_pico2_w/README.md)** — the same dashboard on FreeRTOS SMP:
-  per-core CPU load, LittleFS assets and persistent NVM settings.
+- **[Pico 2 W / RP2350](examples/rp2350_pico2_w/README.md)** — a FreeRTOS dashboard and
+  a [Pico DVI Sock graphics lab](examples/rp2350_pico2_w/HDMI.md). Run LVGL scenes on a monitor,
+  adjust them from the browser, and compare display modes and SRAM use.
 - **[C6 with a 1.47″ screen](examples/c6_lcd147/README.md)** — dashboard port for C6,
   onboard LCD and RGB LED checks.
 - **[Compact device](examples/compact/README.md)** — a practical minimum without Vue:

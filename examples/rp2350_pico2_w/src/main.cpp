@@ -3,6 +3,10 @@
 #include "pico/stdlib.h"
 #include "pico/cyw43_arch.h"
 #include "pico/bootrom.h"
+#if NAWSERVER_DEMO_RP_HDMI
+#include "video.hpp"
+#include "showcase_api.hpp"
+#endif
 #include "hardware/watchdog.h"
 #include "hardware/structs/watchdog.h"
 #include "lwip/netif.h"
@@ -50,6 +54,7 @@ namespace
 		printf("RP_DEMO FreeRTOS %s / Pico SDK %s\n", tskKERNEL_VERSION_NUMBER, PICO_SDK_VERSION_STRING);
 		(void)rp_demo::storage().initialize();
 		auto settings = rp_demo::storage().settings();
+#if !NAWSERVER_DEMO_RP_HDMI
 		++settings.boot_count;
 		const bool persisted = rp_demo::storage().saveSettings(settings);
 		printf("STORAGE fs=%u needs_init=%u nvs_generation=%llu boot=%lu saved=%u\n",
@@ -57,6 +62,7 @@ namespace
 			static_cast<unsigned long long>(rp_demo::storage().settingsGeneration()),
 			static_cast<unsigned long>(settings.boot_count), persisted);
 		if(rp_demo::storage().filesystemMounted()) (void)rp_demo::storage().seedWebAssets();
+#endif
 		watchdog_hw->scratch[0] = startup_guard;
 		watchdog_enable(8000, false);
 		printf("WIFI initialize\n");
@@ -79,6 +85,9 @@ namespace
 		for(;;)
 		{
 			watchdog_update();
+#if NAWSERVER_DEMO_RP_HDMI
+			rp_demo::video::poll(rp_demo::showcase::cpuPercent(), xPortGetFreeHeapSize());
+#endif
 			const auto commands = requested_commands.exchange(0);
 			if(commands & 1)
 			{
@@ -95,6 +104,9 @@ namespace
 				cyw43_arch_lwip_end();
 				printf("WIFI state=%d IP=%s web_ready=%u heap=%u\n",
 					status, address, server_started, unsigned(xPortGetFreeHeapSize()));
+#if NAWSERVER_DEMO_RP_HDMI
+				printf("SHOWCASE_HDMI frames=%lu\n", static_cast<unsigned long>(rp_demo::video::frames()));
+#endif
 				previous_status = status;
 			}
 			if(status == CYW43_LINK_UP)

@@ -1,18 +1,15 @@
 #include "web_demo.hpp"
 #include "storage.hpp"
+#include "demo_assets.hpp"
 #include "api_keys.hpp"
 #include "pico_transport.hpp"
-#include "demo_assets.hpp"
 #include "showcase_api.hpp"
 #include <NaWServer/backends/tcp.h>
-#include <NaWServer/backends/tcp_sse.h>
 #include <NaWServer/http_server.h>
 #include <NaWServer/handler_middleware.h>
 #include <NaWServer/route.h>
 #include <NaWServer/request.h>
 #include <NaWServer/websocket.h>
-#include <NaWServer/sse.h>
-#include "../../common/sse_test.hpp"
 #include <FreeRTOS.h>
 #include <task.h>
 #include "pico/time.h"
@@ -25,6 +22,13 @@
 #include <cstdio>
 #include <cstring>
 
+#if NAWSERVER_DEMO_RP_HDMI
+namespace rp_demo::video
+{
+	NaWServer::SendResult status(NaWServer::Response &);
+	NaWServer::SendResult configure(NaWServer::Request &, NaWServer::Response &);
+}
+#endif
 namespace rp_demo
 {
 	using namespace NaWServer;
@@ -36,7 +40,7 @@ namespace rp_demo
 			TcpOptions options;
 			options.bind_address = "0.0.0.0";
 			options.port = http_port;
-			options.backlog = 6;
+			options.backlog = 4;
 			options.http_memory.enabled = true;
 			options.http_memory.initial_requests = NAWSERVER_DEMO_HTTP_INITIAL_REQUESTS;
             options.http_memory.reserved_requests = NAWSERVER_DEMO_HTTP_RESERVED_REQUESTS;
@@ -44,7 +48,7 @@ namespace rp_demo
 			options.managed.header_bytes = 2048;
 			options.managed.response_body_bytes = 8192; // Match the demo CBOR writer capacity.
 			options.keep_alive.enabled = true;
-			options.keep_alive.maximum_idle = 2;
+			options.keep_alive.maximum_idle = 1;
 			options.max_websocket_clients = NAWSERVER_DEMO_SHARED_CLIENTS;
 			options.websocket_tx_block_size = 4096;
 			options.websocket_tx_blocks = 4;
@@ -53,18 +57,15 @@ namespace rp_demo
 			options.transmission.enabled = true;
 			options.transmission.block_bytes = 4 * TCP_MSS;
 			options.transmission.step_bytes = TCP_MSS;
-			options.transmission.maximum_bytes = 32 * 1024;
-			options.transmission.maximum_blocks = 12;
+			options.transmission.maximum_bytes = 16 * 1024;
+			options.transmission.maximum_blocks = 6;
 			return options;
 		}
 		TcpHttpBackend backend(transport, makeOptions());
-		sse::TcpAdapter event_backend(backend);
-		sse::EventSource events(event_backend);
 		FixedBasicAuthenticator users("demo", "showcase-only", 1);
 		AuthMiddleware authentication(users);
 		AccessMiddleware authorization;
 		auto private_chain = makeHeaderChain(authentication, authorization);
-		examples::SseTest event_test(events, private_chain);
 		WebSocketLimits makeWebSocketLimits()
 		{
 			WebSocketLimits limits;
@@ -125,7 +126,13 @@ namespace rp_demo
 				{
 					if(path != asset.path) continue;
 
-					AssetReader *reader = nullptr;
+					#if NAWSERVER_DEMO_RP_HDMI
+                    if(response.header("Content-Encoding", "gzip") == SendResult::Ok &&
+                       response.header("Vary", "Accept-Encoding") == SendResult::Ok)
+                        (void)response.sendImmutable(200, asset.mime, {asset.bytes, asset.size});
+                    return;
+#else
+                    AssetReader *reader = nullptr;
 					for(auto &candidate : asset_readers)
 					{
 						bool free = false;
@@ -157,6 +164,7 @@ namespace rp_demo
 						(void)response.sendImmutable(200, asset.mime, {asset.bytes, asset.size});
 					}
 					return;
+#endif
 				}
 			}
 		} asset_handler;
@@ -243,12 +251,6 @@ namespace rp_demo
 		Route led_route("/api/v2/led", HttpMethod::Post, showcase::command, {}, AccessPolicy::require(1), {}, private_chain);
 		Route experiments_route("/api/v2/experiments", HttpMethod::Post, showcase::command, {}, AccessPolicy::require(1), {}, private_chain);
 		Route control_route("/api/v2/control", HttpMethod::Post, showcase::command, {}, AccessPolicy::require(1), {}, private_chain);
-		SendResult (*open_events)(Request &, Response &) = [](Request &request, Response &response)
-		{
-			return showcase::openEvents(events, request, response);
-		};
-		Route events_route("/api/v2/events", HttpMethod::Get, open_events);
-		Route private_events_route("/api/v2/events/private", HttpMethod::Get, open_events, {}, AccessPolicy::require(1), {}, private_chain);
 		Route status_route("/api/status", HttpMethod::Get, status);
 		Route storage_route("/api/storage", HttpMethod::Get, status);
 		Route settings_route("/api/settings", HttpMethod::Get, status);
@@ -256,16 +258,23 @@ namespace rp_demo
 		Route echo_route("/echo", HttpMethod::Post, echo);
 		Route parameters_route("/parameters", HttpMethod::Any, parameters);
 		Route private_route("/private", HttpMethod::Get, privatePage, {}, AccessPolicy::authenticated(), {}, private_chain);
+		#if NAWSERVER_DEMO_RP_HDMI
+		Route video_status("/api/rp/video", HttpMethod::Get, video::status);
+		Route video_config("/api/rp/video", HttpMethod::Post, video::configure, {}, AccessPolicy::require(1), {}, private_chain);
+#endif
 		HandlerBase *const handlers[]{
+#if NAWSERVER_DEMO_RP_HDMI
+			&video_status, &video_config,
+#endif
 #if NAWSERVER_DEMO_API_KEYS
             &keys_get,&keys_post,
 #endif
             &health_route, &status_route, &storage_route,
 			&info_route, &summary_route, &tasks_route, &api_echo_route, &stream_route, &redirect_route,
-			&auth_route, &admin_route, &led_route, &experiments_route, &control_route, &events_route, &private_events_route,
+			&auth_route, &admin_route, &led_route, &experiments_route, &control_route,
 			&settings_route, &save_route, &echo_route, &parameters_route, &private_route, &websocket,
-			&event_test.open_route, &event_test.private_route, &event_test.publish_route,
-			&event_test.close_route, &event_test.stats_route, &event_test.stop_route, &asset_handler};
+
+			&asset_handler};
 		HttpLimits makeLimits()
 		{
 			HttpLimits limits;
@@ -293,8 +302,6 @@ namespace rp_demo
 		websocket.onMessage(showcase::message);
 		printf("WEB start transport\n");
 		if(transport.start().status != tcp::Status::Ok) return false;
-		printf("WEB start SSE\n");
-		if(!events.start()) { printf("WEB SSE failed\n"); return false; }
 		printf("WEB start HTTP\n");
 		const auto result = server.begin();
 		printf("HTTP_START result=%d port=%u\n", int(result), unsigned(http_port));
@@ -303,8 +310,6 @@ namespace rp_demo
 
 	void pollWebDemo()
 	{
-		event_test.poll();
-		if(event_test.stop_requested.exchange(false)) (void)events.stop(1000);
-		showcase::poll(events, websocket);
+		showcase::poll(websocket);
 	}
 }

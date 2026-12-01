@@ -18,6 +18,13 @@
 #include <cstdio>
 #include <NaWServer/detail/synchronization.h>
 
+#if NAWSERVER_DEMO_RP_HDMI
+namespace rp_demo::video
+{
+	void writeStatus(CborWriter &writer);
+}
+#endif
+
 namespace rp_demo::showcase
 {
 	using namespace NaWServer;
@@ -25,7 +32,6 @@ namespace rp_demo::showcase
 	{
 		NaWServer::detail::Mutex mutex;
 		std::array<std::uint8_t, 8192> output;
-		std::array<sse::Token, sse::client_capacity> subscribers{};
 		std::uint32_t sequence = 0, snapshot_id = 0;
 		std::atomic<std::uint32_t> http_requests{0}, rx_frames{0}, tx_frames{0}, rx_bytes{0}, tx_bytes{0};
 		char boot_id[32]{};
@@ -33,7 +39,7 @@ namespace rp_demo::showcase
 		double cpu_busy = 0;
 		std::array<double, configNUMBER_OF_CORES> core_busy{};
 		std::int32_t rssi = 0;
-		std::size_t websocket_count = 0, sse_count = 0;
+		std::size_t websocket_count = 0;
 		std::uint64_t bootloader_at = 0;
 		struct Task
 		{
@@ -153,7 +159,13 @@ namespace rp_demo::showcase
 		{
 			HeapStats_t heap{};
 			vPortGetHeapStats(&heap);
+#if NAWSERVER_DEMO_RP_HDMI
+			writer.map(17);
+			writer.value("video");
+			video::writeStatus(writer);
+#else
 			writer.map(16);
+#endif
 			writer.put("uptime_ms", time_us_64() / 1000);
 			writer.put("sample_interval_ms", 100);
 			writer.value("transmission"); writer.map(examples::transmission_field_count);
@@ -187,11 +199,11 @@ namespace rp_demo::showcase
 			writer.value("available_drivers"); writer.array(0); writer.put("attached", false);
 			writer.value("network"); writer.map(17);
 			writer.put("tcp_pcb_limit", 12); writer.put("socket_limit", 16); writer.put("reserved_sockets", 1);
-			writer.put("httpd_limit", http_connection_limit); writer.put("httpd_open", websocket_count + sse_count);
+			writer.put("httpd_limit", http_connection_limit); writer.put("httpd_open", websocket_count);
 			writer.put("httpd_free", http_connection_limit -
-				std::min(std::size_t(http_connection_limit), websocket_count + sse_count));
+				std::min(std::size_t(http_connection_limit), websocket_count));
 			writer.put("http_reserve", NAWSERVER_DEMO_HTTP_RESERVED_REQUESTS); writer.put("ws_limit", websocket_client_limit); writer.put("ws_clients", websocket_count);
-			writer.put("sse_limit", sse::client_capacity); writer.put("sse_clients", sse_count);
+			writer.put("sse_limit", 0); writer.put("sse_clients", 0);
 			writer.put("admission_rejected", 0); writer.put("last_rejection", ""); writer.put("retry_after_ms", 1000);
 			writer.put("captured_ms", captured_ms); writer.put("ready", true);
 			writer.put("accounting", "Persistent WS/SSE only; synchronous HTTP is transient");
@@ -287,7 +299,7 @@ namespace rp_demo::showcase
 		writer.put("FreeRTOS", tskKERNEL_VERSION_NUMBER); writer.put("build_date", __DATE__); writer.put("build_time", __TIME__);
 		writer.value("capabilities"); writer.map(9);
 		capability(writer, "tasks", true, "FreeRTOS snapshots / microsecond runtime counters");
-		capability(writer, "sse", true, "Diagnostic events at 1 Hz");
+		capability(writer, "sse", false, "SSE is excluded from this demo");
 		capability(writer, "led", true, "CYW43439 on-board LED");
 		capability(writer, "experiments", true, "CPU0/CPU1; workload priorities 1..2; services pinned to CPU0");
 		capability(writer, "rgb", false, "No RGB strip attached");
@@ -403,17 +415,6 @@ namespace rp_demo::showcase
 		}
 		return send(response, writer);
 	}
-	SendResult openEvents(sse::EventSource &events, Request &request, Response &response)
-	{
-		const auto opened = events.open(request, response);
-		if(opened.active)
-		{
-			NaWServer::detail::LockGuard<NaWServer::detail::Mutex> lock(mutex);
-			subscribers[opened.token.slot] = opened.token;
-			return SendResult::Ok;
-		}
-		return response.state() == ResponseState::External ? opened.result : response.text(503, "SSE capacity reached");
-	}
 	void message(WebSocketClient *client, const std::uint8_t *bytes, std::size_t size, bool binary)
 	{
 		++rx_frames; rx_bytes += size;
@@ -426,7 +427,13 @@ namespace rp_demo::showcase
 		const auto encoded = writer.view();
 		if(!encoded.empty() && client->send_binary(encoded.data(), encoded.size()) == WebSocketSendResult::Queued) { ++tx_frames; tx_bytes += encoded.size(); }
 	}
-	void poll(sse::EventSource &events, WebSocketEndpoint &socket)
+	double cpuPercent()
+	{
+		NaWServer::detail::LockGuard<NaWServer::detail::Mutex> lock(mutex);
+		return cpu_busy;
+	}
+
+	void poll(WebSocketEndpoint &socket)
 	{
 		static std::uint64_t next_sample = 0;
 		static TaskHandle_t workload_task = nullptr;
@@ -452,24 +459,15 @@ namespace rp_demo::showcase
 		std::int32_t current_rssi = 0;
 		(void)cyw43_wifi_get_rssi(&cyw43_state, &current_rssi);
 		NaWServer::detail::LockGuard<NaWServer::detail::Mutex> lock(mutex);
-		rssi = current_rssi; websocket_count = socket.count(); sse_count = events.active(); sample();
+		rssi = current_rssi; websocket_count = socket.count(); sample();
+		if(!websocket_count) return;
+
 		CborWriter writer(output.data(), output.size()); envelope(writer, true); writeSummary(writer);
 		const auto encoded = writer.view();
-		if(websocket_count && !encoded.empty())
+		if(!encoded.empty())
 		{
 			const auto sent = socket.send_binary(encoded.data(), encoded.size());
 			tx_frames += sent.queued; tx_bytes += sent.queued * encoded.size();
 		}
-		static std::uint64_t next_sse = 0;
-		if(now < next_sse) return;
-
-		next_sse = now + 1000;
-		char data[320], identifier[64];
-		std::snprintf(data, sizeof(data), "{\"v\":2,\"source\":\"device\",\"boot_id\":\"%s\",\"seq\":%lu,\"captured_ms\":%llu,\"cpu_busy_pct\":%.2f,\"free_bytes\":%u,\"task_count\":%u}",
-			boot_id, static_cast<unsigned long>(sequence), static_cast<unsigned long long>(captured_ms), cpu_busy, unsigned(xPortGetFreeHeapSize()), task_count);
-		std::snprintf(identifier, sizeof(identifier), "%s:%lu", boot_id, static_cast<unsigned long>(sequence));
-		sse::Frame frame;
-		if(sse::encode({data, "diagnostic", identifier, 1000}, frame) == sse::EncodeResult::Ok)
-			for(const auto token : subscribers) (void)events.publish(token, frame);
 	}
 }

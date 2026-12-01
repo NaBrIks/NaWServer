@@ -7,12 +7,20 @@ void rp_demo_assert_failed(const char *file, int line);
 #define configUSE_PREEMPTION 1
 #define configUSE_TIME_SLICING 1
 #define configUSE_TICKLESS_IDLE 0
+#if NAWSERVER_DEMO_RP_HDMI
+#define configCPU_CLOCK_HZ (SYS_CLK_KHZ * 1000UL)
+#else
 #define configCPU_CLOCK_HZ 150000000
+#endif
 #define configTICK_RATE_HZ 1000
 #define configMAX_PRIORITIES 8
 #define configMINIMAL_STACK_SIZE 256
 #define configMAX_TASK_NAME_LEN 20
+#if NAWSERVER_DEMO_RP_HDMI
+#define configTOTAL_HEAP_SIZE (56 * 1024)
+#else
 #define configTOTAL_HEAP_SIZE (192 * 1024)
+#endif
 #define configSUPPORT_DYNAMIC_ALLOCATION 1
 #define configSUPPORT_STATIC_ALLOCATION 1
 #define configKERNEL_PROVIDED_STATIC_MEMORY 1

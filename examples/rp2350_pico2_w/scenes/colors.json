@@ -1,0 +1,8 @@
+{
+  "format":"lvgl-screen-draft-1","id":"colors","name":"TV test pattern","size":{"width":640,"height":480},"theme":"none",
+  "root":{"id":"root","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_color":"#15263b","bg_opa":255,"border_width":0,"pad_all":0},"children":[
+    {"id":"title","type":"label","props":{"text":"TV TEST PATTERN"},"style":{"align":"LV_ALIGN_TOP_MID","y":5,"text_color":"#ffffff"}},
+    {"id":"picture","type":"obj","flags":{"SCROLLABLE":false},"style":{"align":"LV_ALIGN_TOP_MID","y":22,"width":{"pct":94},"pad_all":0,"border_width":1,"border_color":"#ffffff","bg_opa":255,"bg_color":"#000000"}},
+    {"id":"video_mode","type":"label","props":{"text":""},"style":{"align":"LV_ALIGN_BOTTOM_MID","y":-3,"text_color":"#ffffff"}}
+  ]}
+}

@@ -1,0 +1,16 @@
+{
+  "format":"lvgl-screen-draft-1","id":"color_range","name":"RGB range","size":{"width":640,"height":480},"theme":"none",
+  "root":{"id":"root","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_color":"#000000","bg_opa":255,"border_width":0,"pad_all":0},"children":[
+    {"id":"title","type":"label","props":{"text":"RGB RANGE"},"style":{"align":"LV_ALIGN_TOP_MID","y":4,"text_color":"#ffffff"}},
+    {"id":"wheel_box","type":"obj","flags":{"SCROLLABLE":false},"style":{"x":{"pct":4},"y":24,"width":{"pct":46},"bg_opa":0,"border_width":0,"pad_all":0}},
+    {"id":"ramps","type":"obj","flags":{"SCROLLABLE":false},"style":{"x":{"pct":52},"y":24,"width":{"pct":44},"bg_opa":0,"border_width":0,"pad_all":0},"children":[
+      {"id":"gray_ramp","type":"obj","flags":{"SCROLLABLE":false},"style":{"width":{"pct":100},"height":{"pct":13},"bg_color":"#000000","bg_grad_color":"#ffffff","bg_grad_dir":"LV_GRAD_DIR_HOR","bg_opa":255,"border_width":1,"border_color":"#777777","radius":0}},
+      {"id":"red_ramp","type":"obj","flags":{"SCROLLABLE":false},"style":{"y":{"pct":20},"width":{"pct":100},"height":{"pct":13},"bg_color":"#000000","bg_grad_color":"#ff0000","bg_grad_dir":"LV_GRAD_DIR_HOR","bg_opa":255,"border_width":1,"border_color":"#777777","radius":0}},
+      {"id":"green_ramp","type":"obj","flags":{"SCROLLABLE":false},"style":{"y":{"pct":40},"width":{"pct":100},"height":{"pct":13},"bg_color":"#000000","bg_grad_color":"#00ff00","bg_grad_dir":"LV_GRAD_DIR_HOR","bg_opa":255,"border_width":1,"border_color":"#777777","radius":0}},
+      {"id":"blue_ramp","type":"obj","flags":{"SCROLLABLE":false},"style":{"y":{"pct":60},"width":{"pct":100},"height":{"pct":13},"bg_color":"#000000","bg_grad_color":"#0000ff","bg_grad_dir":"LV_GRAD_DIR_HOR","bg_opa":255,"border_width":1,"border_color":"#777777","radius":0}},
+      {"id":"ramp_min","type":"label","props":{"text":"0"},"style":{"align":"LV_ALIGN_BOTTOM_LEFT","text_color":"#ffffff"}},
+      {"id":"ramp_max","type":"label","props":{"text":"255"},"style":{"align":"LV_ALIGN_BOTTOM_RIGHT","text_color":"#ffffff"}}
+    ]},
+    {"id":"video_mode","type":"label","props":{"text":""},"style":{"align":"LV_ALIGN_BOTTOM_MID","y":-3,"text_color":"#ffffff"}}
+  ]}
+}

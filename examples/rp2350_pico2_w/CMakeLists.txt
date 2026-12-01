@@ -13,10 +13,12 @@ pico_sdk_init()
 get_filename_component(NAWSERVER_ROOT "../.." ABSOLUTE)
 
 include("${NAWSERVER_ROOT}/cmake/NaWServer.cmake")
-nawserver_add_library(nawserver_rp_demo_core PLATFORM pico MANAGED)
+nawserver_add_library(nawserver_rp_demo_core PLATFORM pico MANAGED NO_SSE)
 target_include_directories(nawserver_rp_demo_core PUBLIC src)
 target_compile_definitions(nawserver_rp_demo_core PUBLIC
-    NAWSERVER_LWIP_SOCKET_COUNT=16
+    NAWSERVER_LWIP_SOCKET_COUNT=12
+    NAWSERVER_DEMO_SHARED_CLIENTS=1 NAWSERVER_DEMO_BOOTSTRAP_HTTP=3
+    NAWSERVER_DEMO_HTTP_MAXIMUM_REQUESTS=10 PICO_MALLOC_PANIC=0
     PICO_FLASH_SAFE_EXECUTE_SUPPORT_FREERTOS_SMP=1 PICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=3000)
 target_compile_options(nawserver_rp_demo_core PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions;-fno-rtti;-Wall;-Wextra>)
@@ -44,8 +46,68 @@ pico_enable_stdio_usb(nawserver_pico2_w 1)
 pico_enable_stdio_uart(nawserver_pico2_w 0)
 pico_set_program_name(nawserver_pico2_w "NaWServer RP2350 FreeRTOS demo")
 pico_set_program_version(nawserver_pico2_w "0.1.0")
-pico_add_extra_outputs(nawserver_pico2_w)
 find_program(NODE_EXECUTABLE node REQUIRED)
+
+set(NAWSERVER_DEMO_RP_HDMI_LVGL_PATH "" CACHE PATH "Build the Pico DVI Sock demo in an A/B application slot using this LVGL tree")
+if(NAWSERVER_DEMO_RP_HDMI_LVGL_PATH)
+    if(NOT EXISTS "${NAWSERVER_DEMO_RP_HDMI_LVGL_PATH}/lvgl.h")
+        message(FATAL_ERROR "NAWSERVER_DEMO_RP_HDMI_LVGL_PATH must point to an LVGL source tree")
+    endif()
+    file(GLOB_RECURSE demo_lvgl_sources CONFIGURE_DEPENDS "${NAWSERVER_DEMO_RP_HDMI_LVGL_PATH}/src/*.c")
+    add_library(rp_showcase_lvgl STATIC ${demo_lvgl_sources})
+    target_sources(rp_showcase_lvgl PRIVATE src/video_i1_blend.c)
+    target_include_directories(rp_showcase_lvgl PUBLIC "${NAWSERVER_DEMO_RP_HDMI_LVGL_PATH}" PRIVATE src)
+    target_compile_definitions(rp_showcase_lvgl PRIVATE LV_USE_DRAW_SW_ASM=LV_DRAW_SW_ASM_CUSTOM
+        "LV_DRAW_SW_ASM_CUSTOM_INCLUDE=\"video_i1_blend.h\"")
+    target_compile_definitions(rp_showcase_lvgl PUBLIC LV_CONF_SKIP=1 LV_USE_OS=0 LV_FONT_MONTSERRAT_12=1 "LV_MEM_SIZE=(24U*1024U)")
+    target_compile_options(rp_showcase_lvgl PRIVATE -Os)
+    # A 125 MHz HSTX clock yields a uniform 25 MHz pixel clock with the 5-cycle TMDS shifter.
+    target_compile_definitions(nawserver_rp_demo_core PUBLIC NAWSERVER_DEMO_RP_HDMI=1 SYS_CLK_KHZ=125000)
+
+
+        get_filename_component(default_cbor_root "${NAWSERVER_DEMO_RP_HDMI_LVGL_PATH}/../../../.." ABSOLUTE)
+    set(NAWSERVER_DEMO_RP_NACBORUI_PATH "${default_cbor_root}" CACHE PATH "NaCBORUIforLVGL source tree")
+    set(na "${NAWSERVER_DEMO_RP_NACBORUI_PATH}")
+    set(NAWSERVER_DEMO_RP_TINYCBOR_PATH "${NAWSERVER_DEMO_RP_HDMI_LVGL_PATH}/../espressif__cbor/tinycbor/src" CACHE PATH "TinyCBOR sources")
+    set(cb "${NAWSERVER_DEMO_RP_TINYCBOR_PATH}")
+    if(NOT EXISTS "${na}/include/lvgl_cbor/screen_runtime.hpp" OR NOT EXISTS "${cb}/cbor.h")
+        message(FATAL_ERROR "Set NAWSERVER_DEMO_RP_NACBORUI_PATH and NAWSERVER_DEMO_RP_TINYCBOR_PATH for the HDMI scenes")
+    endif()
+    add_library(rp_showcase_cbor STATIC
+        "${cb}/cborparser.c" "${cb}/cborparser_float.c"
+        "${cb}/cborvalidation.c" "${cb}/cborerrorstrings.c")
+    target_include_directories(rp_showcase_cbor PUBLIC "${cb}")
+    add_library(rp_showcase_screens STATIC)
+    foreach(name capabilities style_service style_runtime style_dispatch screen_runtime
+            screen_decode widget_registry widget_dispatch screen_styles data_value
+            data_registry data_catalog binding_expression screen_bindings screen_views)
+        target_sources(rp_showcase_screens PRIVATE "${na}/src/${name}.cpp")
+    endforeach()
+    target_include_directories(rp_showcase_screens PUBLIC "${na}/include")
+    target_compile_definitions(rp_showcase_screens PUBLIC LVGL_CBOR_NUMBER_FORMAT=2
+        LVGL_CBOR_HAS_DATA_BINDINGS=0 LVGL_CBOR_HAS_COMPOSITION=0 LVGL_CBOR_HAS_PROJECT_SERVICE=0)
+    target_compile_options(rp_showcase_screens PRIVATE -Os)
+    target_link_libraries(rp_showcase_screens PUBLIC rp_showcase_lvgl rp_showcase_cbor)
+    add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/video_packets.hpp"
+        COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pack-video-scenes.mjs"
+            "${na}" "${CMAKE_CURRENT_BINARY_DIR}/video_packets.hpp"
+        DEPENDS tools/pack-video-scenes.mjs scenes/flight.json scenes/system.json scenes/colors.json
+            scenes/animation.json scenes/color_range.json scenes/magic-spiral.rgb565
+        VERBATIM)
+    target_include_directories(nawserver_pico2_w PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${na}/examples/s3_style_lab/main")
+    target_sources(nawserver_pico2_w PRIVATE src/video.cpp src/video_api.cpp src/video_scenes.cpp
+        "${CMAKE_CURRENT_BINARY_DIR}/video_packets.hpp")
+    target_link_libraries(nawserver_pico2_w PRIVATE rp_showcase_screens hardware_dma)
+    target_link_options(nawserver_pico2_w BEFORE PRIVATE "-Wl,--defsym=rp_demo_ab_slot=1")
+    pico_hash_binary(nawserver_pico2_w)
+endif()
+pico_add_extra_outputs(nawserver_pico2_w)
 add_custom_command(TARGET nawserver_pico2_w POST_BUILD
     COMMAND ${NODE_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-layout.mjs"
         "$<TARGET_FILE:nawserver_pico2_w>.bin" VERBATIM)
+if(NAWSERVER_DEMO_RP_HDMI_LVGL_PATH)
+    add_custom_command(TARGET nawserver_pico2_w POST_BUILD
+        COMMAND picotool uf2 convert "$<TARGET_FILE:nawserver_pico2_w>"
+            "${CMAKE_CURRENT_BINARY_DIR}/nawserver_pico2_w.slot.uf2" --family rp2350-arm-s
+        VERBATIM)
+endif()

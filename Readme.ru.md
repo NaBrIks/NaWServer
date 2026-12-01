@@ -184,8 +184,9 @@ draw buffers и размещения в PSRAM.
   живые WS/SSE, лаборатория HTTP/CBOR. Есть локальный эмулятор без платы.
 - **[S3 с сенсорным экраном 7″](examples/touch_lcd7/README.md)** — веб-панель,
   управление LCD через LVGL и проверка касаний.
-- **[Pico 2 W / RP2350](examples/rp2350_pico2_w/README.md)** — та же панель на FreeRTOS SMP:
-  загрузка двух ядер, ресурсы из LittleFS и настройки в NVM.
+- **[Pico 2 W / RP2350](examples/rp2350_pico2_w/README.md)** — веб-панель на FreeRTOS и
+  [графический стенд с Pico DVI Sock](examples/rp2350_pico2_w/HDMI.ru.md). Сцены LVGL выводятся
+  на монитор. В браузере можно менять параметры вывода и сравнивать расход SRAM.
 - **[C6 с экраном 1,47″](examples/c6_lcd147/README.md)** — панель на C6,
   проверка встроенного LCD и RGB-светодиода.
 - **[Компактное устройство](examples/compact/README.md)** — практический минимум без Vue:

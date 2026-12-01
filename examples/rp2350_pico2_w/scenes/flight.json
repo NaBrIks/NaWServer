@@ -1,0 +1,11 @@
+{
+  "format":"lvgl-screen-draft-1","id":"flight","name":"Flight panel","size":{"width":640,"height":480},"theme":"none",
+  "root":{"id":"root","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_color":"#8999a4","bg_opa":255,"pad_all":0,"border_width":0},"children":[
+    {"id":"title","type":"label","props":{"text":"FLT / INSTRUMENTS"},"style":{"align":"LV_ALIGN_TOP_MID","y":4,"text_color":"#172933"}},
+    {"id":"left","type":"obj","flags":{"SCROLLABLE":false},"style":{"x":{"pct":3},"y":24,"width":{"pct":36},"height":{"pct":67},"bg_color":"#172933","bg_opa":255,"border_width":2,"border_color":"#e2e7e9","radius":5,"pad_all":2},"children":[
+      {"id":"pressure","type":"label","props":{"text":"PRESSURE\nFL  2.36\nFR  2.41"},"style":{"align":"LV_ALIGN_CENTER","text_color":"#62f5b7"}}
+    ]},
+    {"id":"radar","type":"obj","flags":{"SCROLLABLE":false},"style":{"x":{"pct":42},"y":24,"width":{"pct":55},"height":{"pct":67},"bg_color":"#10262b","bg_opa":255,"border_width":2,"border_color":"#e2e7e9","radius":5,"pad_all":0}},
+    {"id":"video_mode","type":"label","props":{"text":""},"style":{"align":"LV_ALIGN_BOTTOM_MID","y":-3,"text_color":"#172933"}}
+  ]}
+}

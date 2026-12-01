@@ -1,0 +1,7 @@
+{
+  "format":"lvgl-screen-draft-1","id":"animation","name":"Magic Spiral animation","size":{"width":640,"height":480},"theme":"none",
+  "root":{"id":"root","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_color":"#101820","bg_opa":255,"border_width":0,"pad_all":0},"children":[
+    {"id":"title","type":"label","props":{"text":"MAGIC SPIRAL"},"style":{"align":"LV_ALIGN_TOP_MID","y":5,"text_color":"#ffffff"}},
+    {"id":"video_mode","type":"label","props":{"text":""},"style":{"align":"LV_ALIGN_BOTTOM_MID","y":-3,"text_color":"#ffffff"}}
+  ]}
+}

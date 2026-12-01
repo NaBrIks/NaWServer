@@ -1,0 +1,7 @@
+/* The RP profile excludes SSE from its firmware. Keep the shared shell read-only. */
+[data-testid="sse-toggle"],
+.metrics > span:has([data-testid="sse-count"]),
+.sidebar button[aria-label="События / SSE"],
+.sidebar button[aria-label="Events / SSE"] { display: none; }
+.workspace > footer > span:nth-child(2) { font-size: 0; }
+.workspace > footer > span:nth-child(2)::after { content: "HTTP + WS/CBOR"; font-size: 12px; }
