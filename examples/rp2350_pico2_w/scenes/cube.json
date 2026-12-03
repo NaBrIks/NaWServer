@@ -1,0 +1,8 @@
+{
+  "format":"lvgl-screen-draft-1","id":"cube","name":"3D cube","size":{"width":640,"height":480},"theme":"none",
+  "root":{"id":"root","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_color":"#000000","bg_opa":255,"border_width":0,"pad_all":0},"children":[
+    {"id":"fps","type":"label","props":{"text":"3D    --.- FPS"},"style":{"align":"LV_ALIGN_TOP_MID","y":3,"text_color":"#ffffff"}},
+    {"id":"cube","type":"obj","flags":{"SCROLLABLE":false},"style":{"align":"LV_ALIGN_CENTER","pad_all":0,"border_width":0,"radius":0,"bg_opa":255,"bg_color":"#000000"}},
+    {"id":"video_mode","type":"label","props":{"text":""},"style":{"align":"LV_ALIGN_BOTTOM_MID","y":-3,"text_color":"#ffffff"}}
+  ]}
+}

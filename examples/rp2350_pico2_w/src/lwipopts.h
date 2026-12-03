@@ -23,7 +23,21 @@
 #define MEMP_NUM_TCP_PCB_LISTEN 2
 #define MEMP_NUM_TCP_SEG 48
 #define MEMP_NUM_ARP_QUEUE 8
+#if NAWSERVER_DEMO_RP_HDMI
+#define MEMP_NUM_SYS_TIMEOUT 17
+#define LWIP_DHCP_GET_NTP_SRV 1
+#define SNTP_SERVER_DNS 1
+#define SNTP_MAX_SERVERS 2
+#define SNTP_CHECK_RESPONSE 1
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C"
+#endif
+void rp_demo_ntp_set_time(uint32_t seconds);
+#define SNTP_SET_SYSTEM_TIME(seconds) rp_demo_ntp_set_time(seconds)
+#else
 #define MEMP_NUM_SYS_TIMEOUT 16
+#endif
 #define PBUF_POOL_SIZE 24
 #define TCP_MSS 1460
 #define TCP_WND (4 * TCP_MSS)

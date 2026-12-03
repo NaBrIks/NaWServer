@@ -7,6 +7,7 @@
 #include <task.h>
 #include "pico/cyw43_arch.h"
 #include "pico/time.h"
+#include "pico/rand.h"
 #include "pico/version.h"
 #include "pico/bootrom.h"
 #include "hardware/watchdog.h"
@@ -67,7 +68,12 @@ namespace rp_demo::showcase
 
 		void identity()
 		{
-			if(!boot_id[0]) std::snprintf(boot_id, sizeof(boot_id), "pico-%lu", static_cast<unsigned long>(storage().settings().boot_count));
+			if(boot_id[0]) return;
+#if NAWSERVER_DEMO_RP_HDMI
+			std::snprintf(boot_id, sizeof(boot_id), "pico-%016llx", static_cast<unsigned long long>(get_rand_64()));
+#else
+			std::snprintf(boot_id, sizeof(boot_id), "pico-%lu", static_cast<unsigned long>(storage().settings().boot_count));
+#endif
 		}
 		void sample()
 		{
@@ -265,7 +271,26 @@ namespace rp_demo::showcase
 		cyw43_arch_lwip_end();
 		const auto *m = cyw43_state.mac;
 		std::snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
+#if NAWSERVER_DEMO_RP_HDMI
+		constexpr const char *board_label = "Pico 2 W";
+		constexpr auto application_bytes = NB_APP_SIZE;
+		constexpr auto nvs_bytes = NB_NVS_SIZE;
+		struct StationSsid
+		{
+			std::uint32_t size;
+			char value[32];
+		} station{};
+		const auto ssid_status = cyw43_ioctl(&cyw43_state, CYW43_IOCTL_GET_SSID, sizeof(station),
+			reinterpret_cast<std::uint8_t *>(&station), CYW43_ITF_STA);
+		const std::string_view ssid(station.value,
+			ssid_status == 0 ? std::min<std::size_t>(station.size, sizeof(station.value)) : 0);
+#else
 		const auto settings = storage().settings();
+		const auto *board_label = settings.name;
+		const auto *ssid = settings.wifi_ssid;
+		constexpr auto application_bytes = filesystem_offset;
+		constexpr auto nvs_bytes = settings_bytes;
+#endif
 		CborWriter writer(output.data(), output.size());
 		writer.map(8); writer.put("v", 2); writer.put("source", "device"); writer.put("boot_id", boot_id);
 		writer.value("chip"); writer.map(6);
@@ -274,7 +299,7 @@ namespace rp_demo::showcase
 		writer.value("firmware"); writer.map(7);
 		writer.put("name", "NaWServer Pico 2 W"); writer.put("version", "0.2.0");
 		writer.put("idf_version", "Pico SDK " PICO_SDK_VERSION_STRING); writer.put("http_backend", "tcp");
-		writer.put("json_backend", "none"); writer.put("mcp_enabled", false); writer.put("board_label", settings.name);
+		writer.put("json_backend", "none"); writer.put("mcp_enabled", false); writer.put("board_label", board_label);
 		writer.value("details"); writer.map(6);
 		writer.value("hardware"); writer.map(8);
 		writer.put("chip_model", "RP2350 A2"); writer.put("architecture", "ARM Cortex-M33");
@@ -284,12 +309,12 @@ namespace rp_demo::showcase
 		writer.value("flash_memory"); writer.map(8);
 		writer.put("flash_bytes", flash_bytes); writer.put("hp_sram_bytes", 520 * 1024);
 		writer.put("heap_internal_bytes", configTOTAL_HEAP_SIZE); writer.put("psram_bytes", 0);
-		writer.put("app_partition_bytes", filesystem_offset); writer.put("LittleFS_bytes", filesystem_bytes);
-		writer.put("NVS_bytes", settings_bytes); writer.put("heap_allocator", "FreeRTOS heap_4; C++/lwIP use separate newlib heap");
+		writer.put("app_partition_bytes", application_bytes); writer.put("LittleFS_bytes", filesystem_bytes);
+		writer.put("NVS_bytes", nvs_bytes); writer.put("heap_allocator", "FreeRTOS heap_4; C++/lwIP use separate newlib heap");
 		writer.value("mac_addresses"); writer.map(1); writer.put("wifi_sta_mac", mac);
 		writer.value("network"); writer.map(7);
 		writer.put("wifi_connected", true); writer.put("wifi_mode", "STA / 2.4 GHz"); writer.put("ipv4", address);
-		writer.put("netmask", mask); writer.put("gateway", gateway); writer.put("ssid", settings.wifi_ssid);
+		writer.put("netmask", mask); writer.put("gateway", gateway); writer.put("ssid", ssid);
 		writer.put("wifi_auth_mode", "WPA2 / WPA3");
 		writer.value("board"); writer.map(4);
 		writer.put("board_led_ready", true); writer.put("LED_controller", "CYW43439 GPIO0 (not RP2350 GPIO0)");
@@ -427,10 +452,10 @@ namespace rp_demo::showcase
 		const auto encoded = writer.view();
 		if(!encoded.empty() && client->send_binary(encoded.data(), encoded.size()) == WebSocketSendResult::Queued) { ++tx_frames; tx_bytes += encoded.size(); }
 	}
-	double cpuPercent()
+	std::array<double, 2> corePercent()
 	{
 		NaWServer::detail::LockGuard<NaWServer::detail::Mutex> lock(mutex);
-		return cpu_busy;
+		return core_busy;
 	}
 
 	void poll(WebSocketEndpoint &socket)

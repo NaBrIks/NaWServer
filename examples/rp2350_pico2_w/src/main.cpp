@@ -5,7 +5,9 @@
 #include "pico/bootrom.h"
 #if NAWSERVER_DEMO_RP_HDMI
 #include "video.hpp"
+#include "video_clock.hpp"
 #include "showcase_api.hpp"
+#include "wifi.hpp"
 #endif
 #include "hardware/watchdog.h"
 #include "hardware/structs/watchdog.h"
@@ -53,8 +55,8 @@ namespace
 	{
 		printf("RP_DEMO FreeRTOS %s / Pico SDK %s\n", tskKERNEL_VERSION_NUMBER, PICO_SDK_VERSION_STRING);
 		(void)rp_demo::storage().initialize();
-		auto settings = rp_demo::storage().settings();
 #if !NAWSERVER_DEMO_RP_HDMI
+		auto settings = rp_demo::storage().settings();
 		++settings.boot_count;
 		const bool persisted = rp_demo::storage().saveSettings(settings);
 		printf("STORAGE fs=%u needs_init=%u nvs_generation=%llu boot=%lu saved=%u\n",
@@ -70,23 +72,30 @@ namespace
 		printf("WIFI initialized result=%d\n", initialized);
 		if(initialized) bootloader();
 		printf("WIFI enable station\n");
+#if NAWSERVER_DEMO_RP_HDMI
+		rp_demo::video_clock::configure();
+		const bool profiles_ready = nb::wifi::start();
+#else
 		cyw43_arch_enable_sta_mode();
+#endif
 		watchdog_hw->scratch[0] = 0;
 		const auto *mac = cyw43_state.mac;
 		printf("WIFI_MAC=%02X:%02X:%02X:%02X:%02X:%02X\n", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 		bool server_started = false;
 		bool server_start_attempted = false;
+		int previous_status = 999;
+#if !NAWSERVER_DEMO_RP_HDMI
 		bool connecting = false;
 		bool wpa3 = false;
-		int previous_status = 999;
 		auto retry_at = get_absolute_time();
 		auto deadline = nil_time;
+#endif
 		printf("USB b=BOOTSEL f=initialize demo FS r=status\n");
 		for(;;)
 		{
 			watchdog_update();
 #if NAWSERVER_DEMO_RP_HDMI
-			rp_demo::video::poll(rp_demo::showcase::cpuPercent(), xPortGetFreeHeapSize());
+			rp_demo::video::poll();
 #endif
 			const auto commands = requested_commands.exchange(0);
 			if(commands & 1)
@@ -95,6 +104,9 @@ namespace
 				const auto seeded = mounted && rp_demo::storage().seedWebAssets();
 				printf("FS_INITIALIZED mounted=%u seeded=%u\n", mounted, seeded);
 			}
+#if NAWSERVER_DEMO_RP_HDMI
+			if(profiles_ready) (void)nb::wifi::online();
+#endif
 			const auto status = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
 			if(status != previous_status || (commands & 2))
 			{
@@ -105,21 +117,28 @@ namespace
 				printf("WIFI state=%d IP=%s web_ready=%u heap=%u\n",
 					status, address, server_started, unsigned(xPortGetFreeHeapSize()));
 #if NAWSERVER_DEMO_RP_HDMI
+				if(profiles_ready) nb::wifi::report();
 				printf("SHOWCASE_HDMI frames=%lu\n", static_cast<unsigned long>(rp_demo::video::frames()));
 #endif
 				previous_status = status;
 			}
 			if(status == CYW43_LINK_UP)
 			{
+#if !NAWSERVER_DEMO_RP_HDMI
 				connecting = false;
+#endif
 				if(!server_start_attempted)
 				{
 					server_start_attempted = true;
+#if NAWSERVER_DEMO_RP_HDMI
+					rp_demo::video_clock::start();
+#endif
 					server_started = rp_demo::startWebServer();
 					printf("WEB_READY=%u port=%u\n", server_started, unsigned(rp_demo::http_port));
 				}
 				if(server_started) rp_demo::pollWebDemo();
 			}
+#if !NAWSERVER_DEMO_RP_HDMI
 			else
 			{
 				if(connecting && (status < 0 || time_reached(deadline)))
@@ -138,6 +157,7 @@ namespace
 					retry_at = make_timeout_time_ms(5000);
 				}
 			}
+#endif
 			vTaskDelay(pdMS_TO_TICKS(10));
 		}
 	}

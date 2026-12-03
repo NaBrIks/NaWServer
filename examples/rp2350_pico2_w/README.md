@@ -14,7 +14,7 @@ TCP-движок NaWServer с HTTP, WebSocket и общей очередью п�
 
 ## Flash
 
-Источник разметки: [partitions.json](partitions.json).
+Для базового демо карта описана в [partitions.json](partitions.json). У профиля HDMI с отдельным загрузчиком [своя карта Flash](HDMI.ru.md).
 
 | Область | Начало | Конец включительно | Размер |
 | --- | --- | --- | ---: |

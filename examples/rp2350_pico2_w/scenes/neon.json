@@ -1,0 +1,8 @@
+{
+  "format":"lvgl-screen-draft-1","id":"neon","name":"Nixie clock","size":{"width":640,"height":480},"theme":"none",
+  "root":{"id":"root","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_color":"#0b0809","bg_opa":255,"border_width":0,"pad_all":0},"children":[
+    {"id":"neon","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_color":"#0b0809","bg_opa":255,"border_width":0,"radius":0,"pad_all":0}},
+    {"id":"neon_status","type":"label","props":{"text":""},"style":{"align":"LV_ALIGN_TOP_LEFT","x":4,"y":2,"text_color":"#c7b8aa"}},
+    {"id":"video_mode","type":"label","props":{"text":""},"style":{"align":"LV_ALIGN_BOTTOM_MID","y":-2,"text_color":"#a7988e"}}
+  ]}
+}

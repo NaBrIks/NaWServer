@@ -34,6 +34,8 @@ add_executable(nawserver_pico2_w
 target_include_directories(nawserver_pico2_w PRIVATE src .private build/generated)
 target_link_libraries(nawserver_pico2_w PRIVATE nawserver_rp_demo_core rp_demo_littlefs)
 target_compile_options(nawserver_pico2_w PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions;-fno-rtti;-Wall;-Wextra>)
+set(rp_demo_firmware_limit 0x200000)
+set(rp_demo_littlefs_bytes 0x1c0000)
 # Keep the entire linked firmware below the first storage partition, including
 # the Wi-Fi firmware and seeded web assets. The Pico SDK linker script is reused.
 target_link_options(nawserver_pico2_w PRIVATE
@@ -48,7 +50,7 @@ pico_set_program_name(nawserver_pico2_w "NaWServer RP2350 FreeRTOS demo")
 pico_set_program_version(nawserver_pico2_w "0.1.0")
 find_program(NODE_EXECUTABLE node REQUIRED)
 
-set(NAWSERVER_DEMO_RP_HDMI_LVGL_PATH "" CACHE PATH "Build the Pico DVI Sock demo in an A/B application slot using this LVGL tree")
+set(NAWSERVER_DEMO_RP_HDMI_LVGL_PATH "" CACHE PATH "Build the Pico DVI Sock demo in the NaBootloader application partition using this LVGL tree")
 if(NAWSERVER_DEMO_RP_HDMI_LVGL_PATH)
     if(NOT EXISTS "${NAWSERVER_DEMO_RP_HDMI_LVGL_PATH}/lvgl.h")
         message(FATAL_ERROR "NAWSERVER_DEMO_RP_HDMI_LVGL_PATH must point to an LVGL source tree")
@@ -92,19 +94,40 @@ if(NAWSERVER_DEMO_RP_HDMI_LVGL_PATH)
         COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pack-video-scenes.mjs"
             "${na}" "${CMAKE_CURRENT_BINARY_DIR}/video_packets.hpp"
         DEPENDS tools/pack-video-scenes.mjs scenes/flight.json scenes/system.json scenes/colors.json
-            scenes/animation.json scenes/color_range.json scenes/magic-spiral.rgb565
+            scenes/animation.json scenes/color_range.json scenes/cube.json scenes/mountains.json scenes/neon.json scenes/magic-spiral.rgb565
         VERBATIM)
     target_include_directories(nawserver_pico2_w PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${na}/examples/s3_style_lab/main")
-    target_sources(nawserver_pico2_w PRIVATE src/video.cpp src/video_api.cpp src/video_scenes.cpp
+    # Optimize the clock shader and heat simulation for speed inside the HDMI demo only.
+    set_source_files_properties(src/video_neon.cpp PROPERTIES COMPILE_OPTIONS -O3)
+    target_sources(nawserver_pico2_w PRIVATE src/video.cpp src/video_api.cpp src/video_clock.cpp src/video_scenes.cpp src/video_cube.cpp src/video_terrain.cpp src/video_neon.cpp
         "${CMAKE_CURRENT_BINARY_DIR}/video_packets.hpp")
-    target_link_libraries(nawserver_pico2_w PRIVATE rp_showcase_screens hardware_dma)
-    target_link_options(nawserver_pico2_w BEFORE PRIVATE "-Wl,--defsym=rp_demo_ab_slot=1")
+    target_link_libraries(nawserver_pico2_w PRIVATE rp_showcase_screens hardware_dma pico_lwip_sntp)
+    set(NAWSERVER_DEMO_NABOOTLOADER_PATH "" CACHE PATH "NaBootloader checkout")
+    set(NABOOTLOADER_NAWFSTORE_PATH "" CACHE PATH "NaWFstore checkout")
+    set(NABOOTLOADER_KEY_DIR "" CACHE PATH "Optional directory containing private bootloader_key.h")
+    if(NOT EXISTS "${NAWSERVER_DEMO_NABOOTLOADER_PATH}/boards/pico2_w/layout.cmake" OR
+       NOT EXISTS "${NABOOTLOADER_NAWFSTORE_PATH}/include/NaWFstore/detail/Nwf1.hpp")
+        message(FATAL_ERROR "HDMI needs NaBootloader and NaWFstore")
+    endif()
+    include("${NAWSERVER_DEMO_NABOOTLOADER_PATH}/boards/pico2_w/layout.cmake")
+    set(NABOOTLOADER_PICO_LAYOUT_HEADERS "${CMAKE_CURRENT_BINARY_DIR}")
+    set(NABOOTLOADER_NVS ON)
+    add_subdirectory("${NAWSERVER_DEMO_NABOOTLOADER_PATH}" nabootloader)
+    add_subdirectory("${NAWSERVER_DEMO_NABOOTLOADER_PATH}/platform/rp2350" nabootloader_rp2350)
+    add_subdirectory("${NAWSERVER_DEMO_NABOOTLOADER_PATH}/modules/pico_wifi" nabootloader_wifi)
+    include("${NAWSERVER_DEMO_NABOOTLOADER_PATH}/modules/web/access.cmake")
+    nabootloader_add_pico_access(nabootloader_pico_access)
+    target_link_libraries(nabootloader_pico_wifi PUBLIC nawserver_rp_demo_core)
+    target_link_libraries(nawserver_pico2_w PRIVATE nabootloader_pico_wifi nabootloader_pico_access)
+    set(rp_demo_firmware_limit ${NB_APP_SIZE})
+    set(rp_demo_littlefs_bytes ${NB_FS_SIZE})
     pico_hash_binary(nawserver_pico2_w)
 endif()
+target_link_options(nawserver_pico2_w BEFORE PRIVATE "-Wl,--defsym=rp_demo_firmware_limit=${rp_demo_firmware_limit}")
 pico_add_extra_outputs(nawserver_pico2_w)
 add_custom_command(TARGET nawserver_pico2_w POST_BUILD
     COMMAND ${NODE_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-layout.mjs"
-        "$<TARGET_FILE:nawserver_pico2_w>.bin" VERBATIM)
+        "$<TARGET_FILE:nawserver_pico2_w>.bin" ${rp_demo_firmware_limit} ${rp_demo_littlefs_bytes} VERBATIM)
 if(NAWSERVER_DEMO_RP_HDMI_LVGL_PATH)
     add_custom_command(TARGET nawserver_pico2_w POST_BUILD
         COMMAND picotool uf2 convert "$<TARGET_FILE:nawserver_pico2_w>"

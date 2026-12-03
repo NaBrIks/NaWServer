@@ -1,6 +1,8 @@
 #include "storage.hpp"
 #include "demo_assets.hpp"
+#if !NAWSERVER_DEMO_RP_HDMI
 #include "wifi_config.h"
+#endif
 #include "hardware/flash.h"
 #if NAWSERVER_DEMO_RP_HDMI
 #include "pico/bootrom.h"
@@ -16,6 +18,7 @@ namespace rp_demo
 {
 	namespace
 	{
+#if !NAWSERVER_DEMO_RP_HDMI
 		constexpr std::uint32_t record_magic = 0x52504e56;
 		constexpr std::uint32_t commit_magic = 0x434f4d54;
 		constexpr std::uint32_t bank_bytes = settings_bytes / 2;
@@ -46,6 +49,8 @@ namespace rp_demo
 			return ~value;
 		}
 
+#endif
+
 		struct FlashOperation
 		{
 			std::uint32_t offset, size;
@@ -61,7 +66,7 @@ namespace rp_demo
 
 		bool erase(std::uint32_t offset, std::uint32_t size)
 		{
-			if(offset < filesystem_offset || offset + size > flash_bytes ||
+			if(offset < filesystem_offset || offset > storage_end || size > storage_end - offset ||
 			    offset % FLASH_SECTOR_SIZE || size % FLASH_SECTOR_SIZE) return false;
 			FlashOperation operation{offset, size, nullptr};
 			return flash_safe_execute(operateFlash, &operation, 1000) == PICO_OK;
@@ -69,7 +74,7 @@ namespace rp_demo
 
 		bool program(std::uint32_t offset, const void *bytes, std::uint32_t size)
 		{
-			if(offset < filesystem_offset || offset + size > flash_bytes ||
+			if(offset < filesystem_offset || offset > storage_end || size > storage_end - offset ||
 			    offset % FLASH_PAGE_SIZE || size % FLASH_PAGE_SIZE) return false;
 			// The source can be an XIP seed asset. Copy each page to RAM before the
 			// flash command disables XIP; no task may observe an in-progress update.
@@ -97,6 +102,7 @@ namespace rp_demo
 #endif
         }
 
+#if !NAWSERVER_DEMO_RP_HDMI
         bool matchesFlash(std::uint32_t offset, const std::array<std::uint8_t, 256> &expected)
         {
             std::array<std::uint8_t, 256> actual;
@@ -117,6 +123,8 @@ namespace rp_demo
             }
             return true;
 		}
+
+#endif
 
 		int readBlock(const lfs_config *, lfs_block_t block, lfs_off_t offset, void *bytes, lfs_size_t size)
 		{
@@ -173,8 +181,8 @@ namespace rp_demo
 			    lfs_mount(&filesystem_, &configuration_) == 0;
 			needs_initialization_ = !mounted_;
 		}
-		#endif
-        loadSettings();
+		loadSettings();
+#endif
 		return mounted_;
 	}
 
@@ -285,6 +293,7 @@ namespace rp_demo
 		return blocks < 0 ? 0 : static_cast<std::uint32_t>(blocks) * FLASH_SECTOR_SIZE;
 	}
 
+#if !NAWSERVER_DEMO_RP_HDMI
 	void Storage::loadSettings()
 	{
 		std::strcpy(settings_.name, "Pico 2 W");
@@ -352,4 +361,5 @@ namespace rp_demo
 		current_record_ = offset;
 		return true;
 	}
+#endif
 }

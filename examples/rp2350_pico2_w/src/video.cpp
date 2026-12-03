@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "video.hpp"
 #include "video_scenes.hpp"
+#include "video_cube.hpp"
+#include "video_terrain.hpp"
+#include "video_neon.hpp"
 #include "lvgl.h"
 #include "pico/stdlib.h"
 #include "hardware/dma.h"
@@ -40,11 +43,11 @@ namespace rp_demo::video
 		int pixels_channel = -1, list_channel = -1, rewind_channel = -1;
 		std::atomic<std::uint32_t> frame_count{0}, swap_count{0};
 		std::atomic<std::uint8_t *> next_pixels{nullptr};
-		unsigned image_entry, image_height, image_stride;
+		unsigned image_entry, image_height, image_stride, image_offset;
 		const Timing *scan_timing = &timings[0];
 		struct Frame
 		{
-			unsigned width, left, right, top, height, stride;
+			unsigned width, left, right, top, height, stride, offset, words;
 			std::uint32_t encoding, shifts, pixel_control;
 			const std::uint8_t *data;
 		};
@@ -65,13 +68,14 @@ namespace rp_demo::video
 		{
 			static_assert(mode_count <= 4 && scene_count <= 8 && timings[2].width / width_step < 64 && max_output_height < 1024);
 			return (c.width / width_step) | (c.height << 6) | (c.format << 16) | (c.mode << 19) |
-				(c.scene << 21) | (c.refresh_hz << 24);
+				(c.scene << 21) | (c.refresh_hz << 24) | (std::uint32_t(c.cube_wire) << 30) |
+				(std::uint32_t(c.allow_crop) << 31);
 		}
 
 		Config unpack(std::uint32_t value)
 		{
 			return {(value & 63) * width_step, (value >> 6) & 1023, (value >> 16) & 7,
-				(value >> 19) & 3, (value >> 21) & 7, (value >> 24) & 63};
+				(value >> 19) & 3, (value >> 21) & 7, (value >> 24) & 63, bool(value & (1u << 30)), bool(value & (1u << 31))};
 		}
 
 		void frame_complete();
@@ -141,9 +145,15 @@ namespace rp_demo::video
 				(((format == mono ? 31 : bits[format]) & 31) << HSTX_CTRL_EXPAND_SHIFT_ENC_SHIFT_LSB) |
 				(1u << HSTX_CTRL_EXPAND_SHIFT_RAW_N_SHIFTS_LSB);
 			const auto &t = *scan_timing;
-			const auto left = (t.width - c.width) / 2;
-			return {c.width, left, t.width - c.width - left, (t.height - c.height) / 2, c.height,
-				c.width * bits[format] / 8, b | (g << 8) | (r << 16), shifts,
+			const auto width = std::min(c.width, t.width / width_step * width_step);
+			const auto height = std::min(c.height, t.height);
+			const auto left = (t.width - width) / 2;
+			const auto stride = c.width * bits[format] / 8;
+			// Keep the window centered on the logical scene and its source word-aligned.
+			const auto offset_x = (((c.width - width) * bits[format] / 16) + 2u) & ~3u;
+			const auto offset = (c.height - height) / 2 * stride + offset_x;
+			return {width, left, t.width - width - left, (t.height - height) / 2, height,
+				stride, offset, width * bits[format] / 32, b | (g << 8) | (r << 16), shifts,
 				send_control | (format == mono ? DMA_CH0_CTRL_TRIG_BSWAP_BITS : 0), pixels};
 		}
 
@@ -166,6 +176,7 @@ namespace rp_demo::video
 			image_entry = out - list + 1;
 			image_height = frame.height;
 			image_stride = frame.stride;
+			image_offset = frame.offset;
 			const auto left = Transfer{send_control, fifo, frame.left ? count_of(prefix) : porch_words + 1,
 				reinterpret_cast<std::uintptr_t>(prefix)};
 			auto following = left;
@@ -177,7 +188,8 @@ namespace rp_demo::video
 				following.count += 2;
 				following.source = reinterpret_cast<std::uintptr_t>(following_prefix);
 			}
-			auto row = Transfer{frame.pixel_control, fifo, frame.stride / 4, reinterpret_cast<std::uintptr_t>(frame.data)};
+			auto row = Transfer{frame.pixel_control, fifo, frame.words,
+				reinterpret_cast<std::uintptr_t>(frame.data) + frame.offset};
 			for(unsigned y = 0; y < frame.height; ++y, row.source += frame.stride)
 			{
 				*out++ = y == 0 ? left : following;
@@ -227,6 +239,7 @@ namespace rp_demo::video
 			if(!next) return;
 			scanout_pixels.store(next, std::memory_order_relaxed);
 			unsigned entry = image_entry;
+			next += image_offset;
 			for(unsigned y = 0; y < image_height; ++y, entry += 2, next += image_stride)
 				list[entry].source = reinterpret_cast<std::uintptr_t>(next);
 			__dmb();
@@ -306,6 +319,9 @@ namespace rp_demo::video
 		void partial_flush(lv_display_t *disp, const lv_area_t *area, std::uint8_t *data)
 		{
 			const auto c = rendering;
+			cube::overlay(disp, *area, data, c);
+			terrain::overlay(disp, *area, data, c);
+			neon::overlay(disp, *area, data, c);
 			const unsigned depth = bits[c.format], stride = c.width * depth / 8;
 			const unsigned width = lv_area_get_width(area);
 			if(native(c.format))
@@ -354,8 +370,11 @@ namespace rp_demo::video
 			lv_display_flush_ready(disp);
 		}
 
-		void direct_flush(lv_display_t *disp, const lv_area_t *, std::uint8_t *data)
+		void direct_flush(lv_display_t *disp, const lv_area_t *area, std::uint8_t *data)
 		{
+			cube::overlay(disp, *area, data, rendering);
+			terrain::overlay(disp, *area, data, rendering);
+			neon::overlay(disp, *area, data, rendering);
 			if(rendering.mode == direct_single || !lv_display_flush_is_last(disp))
 			{
 				lv_display_flush_ready(disp);
@@ -492,7 +511,7 @@ namespace rp_demo::video
 			sizeof(prefix) + sizeof(following_prefix) + sizeof(suffix) + sizeof(first) + sizeof(pending_frame);
 	}
 
-	void poll(double cpu, unsigned rtos_free)
+	void poll()
 	{
 		static bool initialized = false;
 		if(!initialized)
@@ -511,8 +530,11 @@ namespace rp_demo::video
 
 		if(display)
 		{
-			scenes::tick(cpu, rtos_free);
+			const bool clock_scene = rendering.scene == neon_clock;
+			const auto started = clock_scene ? time_us_32() : 0;
+			scenes::tick();
 			lv_timer_handler();
+			if(clock_scene) neon::after_poll(time_us_32() - started);
 		}
 	}
 }

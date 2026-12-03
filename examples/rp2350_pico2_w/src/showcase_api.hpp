@@ -1,5 +1,6 @@
 #pragma once
 #include <NaWServer/request.h>
+#include <array>
 #include <NaWServer/websocket.h>
 namespace rp_demo::showcase
 {
@@ -10,6 +11,6 @@ namespace rp_demo::showcase
 	NaWServer::SendResult stream(NaWServer::Response &response);
 	NaWServer::SendResult command(NaWServer::Request &request, NaWServer::Response &response);
 	void message(NaWServer::WebSocketClient *client, const std::uint8_t *bytes, std::size_t size, bool binary);
-	double cpuPercent();
+	std::array<double, 2> corePercent();
 	void poll(NaWServer::WebSocketEndpoint &socket);
 }

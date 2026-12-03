@@ -8,11 +8,12 @@ namespace rp_demo::video
 {
 	enum Format : unsigned { mono, gray2, rgb121, rgb332, gray8, rgb565, xrgb8888, format_count };
 	enum Mode : unsigned { partial, direct, full, direct_single, mode_count };
-	enum Scene : unsigned { flight, system, colors, animation, color_range, scene_count };
+	enum Scene : unsigned { flight, system, colors, animation, color_range, cube_scene, mountains, neon_clock, scene_count };
 
 	struct Config
 	{
 		unsigned width, height, format, mode, scene, refresh_hz;
+		bool cube_wire = false, allow_crop = false;
 	};
 
 	struct Timing
@@ -30,7 +31,8 @@ namespace rp_demo::video
 		{720, 576, 12, 64, 68, 5, 5, 39, false},
 		{1280, 720, 8, 32, 40, 1, 8, 6, true}
 	};
-	inline constexpr unsigned min_width = 160, min_height = 96, width_step = 32;
+	inline constexpr unsigned min_width = 128, min_height = 64, width_step = 32;
+	inline constexpr unsigned scene_width_limit = 63 * width_step, scene_height_limit = 1023;
 
 	inline constexpr unsigned max_refresh(const Timing &t)
 	{
@@ -68,8 +70,9 @@ namespace rp_demo::video
 	{
 		const auto *t = timing_for(c.refresh_hz);
 		if(!t || c.format >= format_count || c.mode >= mode_count || c.scene >= scene_count ||
-			c.width < min_width || c.width > t->width || c.width % width_step ||
-			c.height < min_height || c.height > t->height ||
+			c.width < min_width || c.width > scene_width_limit || c.width % width_step ||
+			c.height < min_height || c.height > scene_height_limit ||
+			(!c.allow_crop && (c.width > t->width || c.height > t->height)) ||
 			(c.mode != partial && !native(c.format))) return std::numeric_limits<unsigned>::max();
 
 		const unsigned frame = c.width * c.height * bits[c.format] / 8;
@@ -89,5 +92,7 @@ namespace rp_demo::video
 	std::uint32_t max_handoff_us();
 	std::uint32_t missed_handoffs();
 	std::uint32_t transition_blank_frames();
-	void poll(double cpu, unsigned rtos_free);
+	struct HeapMemory { unsigned capacity, used, free, uncommitted; };
+	HeapMemory heap_memory();
+	void poll();
 }

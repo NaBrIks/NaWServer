@@ -1,9 +1,14 @@
 {
   "format":"lvgl-screen-draft-1","id":"system","name":"RP system","size":{"width":640,"height":480},"theme":"none",
   "root":{"id":"root","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_color":"#14283d","bg_opa":255,"pad_all":0,"border_width":0},"children":[
-    {"id":"title","type":"label","props":{"text":"RP2350 / SYSTEM"},"style":{"align":"LV_ALIGN_TOP_MID","y":5,"text_color":"#ffffff"}},
-    {"id":"cpu","type":"label","props":{"text":"CPU -- %"},"style":{"x":{"pct":9},"y":{"pct":27},"text_color":"#91e4fa"}},
-    {"id":"memory","type":"label","props":{"text":"FreeRTOS -- KiB"},"style":{"x":{"pct":9},"y":{"pct":52},"text_color":"#9affc2"}},
-    {"id":"video_mode","type":"label","props":{"text":""},"style":{"align":"LV_ALIGN_BOTTOM_MID","y":-3,"text_color":"#ffffff"}}
+    {"id":"title","type":"label","props":{"text":"RP2350 / SRAM 520 KiB"},"style":{"align":"LV_ALIGN_TOP_MID","y":2,"text_color":"#ffffff"}},
+    {"id":"plots","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_opa":0,"pad_all":0,"border_width":0}},
+    {"id":"meters","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_opa":0,"pad_all":0,"border_width":0}},
+    {"id":"core0","type":"label","style":{"text_color":"#ffffff"}},
+    {"id":"core1","type":"label","style":{"text_color":"#ffffff"}},
+    {"id":"rtos","type":"label","style":{"text_color":"#ffffff"}},
+    {"id":"libc","type":"label","style":{"text_color":"#ffffff"}},
+    {"id":"video_ram","type":"label","style":{"text_color":"#ffffff"}},
+    {"id":"video_mode","type":"label","props":{"text":""},"style":{"align":"LV_ALIGN_BOTTOM_MID","y":-2,"text_color":"#ffffff"}}
   ]}
 }

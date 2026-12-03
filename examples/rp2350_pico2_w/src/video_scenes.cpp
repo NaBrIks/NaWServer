@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "video_scenes.hpp"
+#include "video_cube.hpp"
+#include "video_terrain.hpp"
+#include "video_neon.hpp"
+#include "pico/cyw43_arch.h"
+#include "lwip/ip4_addr.h"
+#include "showcase_api.hpp"
+#include <FreeRTOS.h>
+#include <task.h>
 #include "lvgl.h"
 #include "video_packets.hpp"
 #include "lvgl_cbor/screen_runtime.hpp"
@@ -57,10 +65,58 @@ namespace rp_demo::scenes
 		}
 		lvgl_cbor::ScreenRuntime runtime(nullptr, 0, {}, nullptr, lvgl_cbor::ScreenStyleRetention::Release,
 			nullptr, nullptr, nullptr, {}, lvgl_cbor::ScreenViewport::Display);
-		lv_obj_t *radar, *cpu_label, *ram_label;
+		lv_obj_t *radar, *plots, *meters, *core_labels[2], *memory_labels[3];
+		constexpr unsigned history_length = 30;
+		std::uint8_t history[2][history_length];
+		unsigned history_next, history_size, meter_count;
+		struct Usage { unsigned used, capacity; };
+		Usage usages[3];
+		bool compact_metrics;
 		bool mono;
 		unsigned card_format;
-		unsigned sweep, radar_at, metrics_at;
+		unsigned sweep, radar_at, metrics_at, ip_at;
+		lv_obj_t *ip_label;
+
+		void update_ip(unsigned now)
+		{
+			if(!ip_label || now - ip_at < 700) return;
+			ip_at = now;
+			char text[20];
+			cyw43_arch_lwip_begin();
+			const auto ip = *netif_ip4_addr(&cyw43_state.netif[CYW43_ITF_STA]);
+			cyw43_arch_lwip_end();
+			if(ip4_addr_isany_val(ip)) std::strcpy(text, "IP --");
+			else ip4addr_ntoa_r(&ip, text, sizeof(text));
+			if(std::strcmp(lv_label_get_text(ip_label), text)) lv_label_set_text(ip_label, text);
+		}
+
+		void show_ip(video::Config config)
+		{
+			if(!ip_label)
+			{
+				ip_label = lv_label_create(lv_layer_top());
+				lv_obj_set_style_text_font(ip_label, &lv_font_montserrat_12, LV_PART_MAIN);
+				lv_obj_set_style_text_color(ip_label, lv_color_white(), LV_PART_MAIN);
+				lv_obj_set_style_bg_color(ip_label, lv_color_black(), LV_PART_MAIN);
+				lv_obj_set_style_bg_opa(ip_label, LV_OPA_COVER, LV_PART_MAIN);
+				lv_obj_set_style_pad_left(ip_label, 3, LV_PART_MAIN);
+				lv_obj_set_style_pad_right(ip_label, 3, LV_PART_MAIN);
+				lv_obj_align(ip_label, LV_ALIGN_TOP_RIGHT, -2, 1);
+				ip_at = lv_tick_get() - 700;
+				update_ip(lv_tick_get());
+			}
+			if(config.width < 320)
+			{
+				if(auto *fps = runtime.find("fps"))
+					lv_obj_align(fps, LV_ALIGN_TOP_LEFT, 4, config.width < 224 ? 14 : 2);
+				if(config.scene != video::system)
+					if(auto *title = runtime.find("title"))
+						{
+						if(config.width < 224) lv_obj_set_hidden(title, true);
+						else lv_obj_align(title, LV_ALIGN_TOP_LEFT, 4, 2);
+					}
+			}
+		}
 
 		constexpr unsigned animation_width = 48, animation_height = 28;
 		constexpr unsigned animation_stride = animation_width * 2;
@@ -179,6 +235,139 @@ namespace rp_demo::scenes
 			lv_draw_rect(layer, &d, &area);
 		}
 
+		lv_area_t coordinates(lv_event_t *event)
+		{
+			lv_area_t area;
+			lv_obj_get_coords(lv_event_get_target_obj(event), &area);
+			return area;
+		}
+
+		void draw_plots(lv_event_t *event)
+		{
+			auto *layer = lv_event_get_layer(event);
+			const auto area = coordinates(event);
+			const int cell = lv_area_get_width(&area) / 2;
+			const auto baseline = lv_color_hex(mono ? 0xffffff : 0x7694a8);
+			const auto grid = lv_color_hex(0x36576e);
+			for(unsigned core = 0; core < 2; ++core)
+			{
+				const int x1 = area.x1 + core * cell, x2 = x1 + cell - 7;
+				const int y1 = area.y1 + 1, y2 = area.y2 - 2;
+				line(layer, {x1, y2}, {x2, y2}, baseline);
+				line(layer, {x1, y1}, {x1, y2}, baseline);
+				if(!mono)
+				{
+					line(layer, {x1 + 1, y1}, {x2, y1}, grid);
+					line(layer, {x1 + 1, (y1 + y2) / 2}, {x2, (y1 + y2) / 2}, grid);
+				}
+				const auto color = lv_color_hex(mono ? 0xffffff : core == 0 ? 0x91e4fa : 0x9affc2);
+				lv_point_t previous{};
+				for(unsigned i = 0; i < history_size; ++i)
+				{
+					const unsigned slot = (history_next + history_length - history_size + i) % history_length;
+					const int column = history_length - history_size + i;
+					const lv_point_t p{x1 + 1 + column * (x2 - x1 - 1) / int(history_length - 1),
+						y2 - 1 - int(history[core][slot]) * (y2 - y1 - 1) / 100};
+					if(i) line(layer, previous, p, color, 2);
+					else circle(layer, p.x, p.y, 1, color);
+					previous = p;
+				}
+			}
+		}
+
+		void draw_meters(lv_event_t *event)
+		{
+			auto *layer = lv_event_get_layer(event);
+			const auto area = coordinates(event);
+			const int cell = lv_area_get_width(&area) / int(meter_count);
+			for(unsigned i = 0; i < meter_count; ++i)
+			{
+				const int left = area.x1 + i * cell, width = cell - 7;
+				const auto border = lv_color_hex(mono ? 0xffffff : 0x7694a8);
+				const auto color = lv_color_hex(mono ? 0xffffff : i == 0 ? 0x91e4fa : i == 1 ? 0x9affc2 : 0xffcb5a);
+				fill(layer, {left, area.y1, left + width - 1, area.y1}, border);
+				fill(layer, {left, area.y2, left + width - 1, area.y2}, border);
+				if(!usages[i].capacity) continue;
+				const int used = (width - 2) * std::min(usages[i].used, usages[i].capacity) / usages[i].capacity;
+				if(used) fill(layer, {left + 1, area.y1 + 1, left + used, area.y2 - 1}, color);
+			}
+		}
+
+		void setup_metrics(video::Config config)
+		{
+			plots = runtime.find("plots");
+			meters = runtime.find("meters");
+			if(!plots) return;
+			core_labels[0] = runtime.find("core0");
+			core_labels[1] = runtime.find("core1");
+			memory_labels[0] = runtime.find("rtos");
+			memory_labels[1] = runtime.find("video_ram");
+			memory_labels[2] = runtime.find("libc");
+			history_next = history_size = 0;
+			metrics_at = lv_tick_get() - 1000;
+			compact_metrics = config.width < 360;
+			meter_count = config.width >= 300 ? 3 : 2;
+			const bool short_screen = config.height < 90;
+			const int width = int(config.width) - 12, height = config.height;
+			const int labels_y = short_screen ? 14 : 18;
+			const int chart_y = labels_y + 16, ram_y = height - (short_screen ? 23 : 43);
+			if(config.width < 180) lv_label_set_text(runtime.find("title"), "RP2350 / 520K");
+			lv_obj_align(runtime.find("title"), LV_ALIGN_TOP_LEFT, 6, 2);
+			if(short_screen)
+			{
+				lv_obj_set_hidden(runtime.find("title"), true);
+				lv_obj_set_hidden(runtime.find("video_mode"), true);
+			}
+			lv_obj_set_style_text_font(runtime.find("title"), &lv_font_montserrat_12, LV_PART_MAIN);
+			lv_obj_set_pos(plots, 6, chart_y);
+			lv_obj_set_size(plots, width, ram_y - chart_y - 1);
+			lv_obj_set_pos(meters, 6, ram_y + 14);
+			lv_obj_set_size(meters, width, short_screen ? 4 : 8);
+			for(unsigned i = 0; i < 2; ++i)
+			{
+				lv_obj_set_pos(core_labels[i], 6 + i * (width / 2), labels_y);
+				lv_obj_set_style_text_font(core_labels[i], &lv_font_montserrat_12, LV_PART_MAIN);
+			}
+			for(unsigned i = 0; i < 3; ++i)
+			{
+				if(i >= meter_count) lv_obj_set_hidden(memory_labels[i], true);
+				lv_obj_set_pos(memory_labels[i], 6 + i * (width / int(meter_count)), ram_y);
+				lv_obj_set_style_text_font(memory_labels[i], &lv_font_montserrat_12, LV_PART_MAIN);
+			}
+			lv_obj_add_event_cb(plots, draw_plots, LV_EVENT_DRAW_MAIN, nullptr);
+			lv_obj_add_event_cb(meters, draw_meters, LV_EVENT_DRAW_MAIN, nullptr);
+		}
+
+		void sample_metrics(unsigned now)
+		{
+			if(!plots || now - metrics_at < 1000) return;
+			metrics_at = now;
+			const auto cpu = showcase::corePercent();
+			for(unsigned i = 0; i < 2; ++i)
+			{
+				history[i][history_next] = std::clamp(int(cpu[i] + 0.5), 0, 100);
+				lv_label_set_text_fmt(core_labels[i], "CPU%u %3u%%", i, unsigned(history[i][history_next]));
+			}
+			history_next = (history_next + 1) % history_length;
+			history_size = std::min(history_size + 1, history_length);
+			usages[0] = {configTOTAL_HEAP_SIZE - unsigned(xPortGetFreeHeapSize()), configTOTAL_HEAP_SIZE};
+			usages[1] = {video::required(video::active()), video::arena_bytes};
+			if(!video::ready()) usages[1].used = 0;
+			const auto heap = video::heap_memory();
+			usages[2] = {heap.used, heap.capacity};
+			constexpr const char *names[]{"RTOS", "Video", "newlib"}, *short_names[]{"RT", "V", "C"};
+			for(unsigned i = 0; i < meter_count; ++i)
+			{
+				const auto &u = usages[i];
+				if(compact_metrics)
+					lv_label_set_text_fmt(memory_labels[i], "%s %uK", short_names[i], u.used / 1024);
+				else
+					lv_label_set_text_fmt(memory_labels[i], "%s %u/%u KiB", names[i], u.used / 1024, u.capacity / 1024);
+			}
+			lv_obj_invalidate(plots);
+			lv_obj_invalidate(meters);
+		}
+
 		void draw_test_card(lv_event_t *event)
 		{
 			auto *layer = lv_event_get_layer(event);
@@ -242,9 +431,9 @@ namespace rp_demo::scenes
 
 	bool load(video::Config config)
 	{
-		const std::uint8_t *data[]{packets::flight, packets::system, packets::colors, packets::animation, packets::color_range};
+		const std::uint8_t *data[]{packets::flight, packets::system, packets::colors, packets::animation, packets::color_range, packets::cube, packets::mountains, packets::neon};
 		const std::size_t sizes[]{sizeof packets::flight, sizeof packets::system, sizeof packets::colors,
-			sizeof packets::animation, sizeof packets::color_range};
+			sizeof packets::animation, sizeof packets::color_range, sizeof packets::cube, sizeof packets::mountains, sizeof packets::neon};
 		static_assert(std::size(data) == video::scene_count && std::size(sizes) == video::scene_count);
 		lvgl_cbor::ScreenReply reply;
 		if(!runtime.load(data[config.scene], sizes[config.scene], reply))
@@ -256,8 +445,7 @@ namespace rp_demo::scenes
 		card_format = config.format;
 		mono = config.format == video::mono || config.format == video::gray2 || config.format == video::gray8;
 		radar = runtime.find("radar");
-		cpu_label = runtime.find("cpu");
-		ram_label = runtime.find("memory");
+		setup_metrics(config);
 		if(radar)
 		{
 			if(mono) lv_obj_set_style_bg_color(radar, lv_color_black(), LV_PART_MAIN);
@@ -277,6 +465,10 @@ namespace rp_demo::scenes
 
 		if(config.scene == video::animation) play_spiral(runtime.root(), config);
 		if(config.scene == video::color_range) show_color_range(config);
+		cube::bind(runtime.find("cube"), runtime.find("fps"), config);
+		terrain::bind(runtime.find("terrain"), runtime.find("fps"), runtime.find("cpu"), config);
+		neon::bind(runtime.find("neon"), runtime.find("neon_status"), config);
+		show_ip(config);
 		show_mode(config);
 		return true;
 	}
@@ -289,7 +481,7 @@ namespace rp_demo::scenes
 			constexpr const char *modes[]{"PARTIAL", "DIRECT", "FULL", "DIRECTx1"};
 			static_assert(std::size(formats) == video::format_count && std::size(modes) == video::mode_count);
 			if(config.width < 224) lv_obj_set_style_text_font(label, &lv_font_montserrat_12, LV_PART_MAIN);
-			if(config.width == 160 && (config.format == video::xrgb8888 || config.mode == video::direct_single))
+			if(config.width <= 160 && (config.format == video::xrgb8888 || config.mode == video::direct_single))
 				lv_obj_set_style_text_letter_space(label, -1, LV_PART_MAIN);
 			else lv_obj_remove_local_style_prop(label, LV_STYLE_TEXT_LETTER_SPACE, LV_PART_MAIN);
 			lv_label_set_text_fmt(label, "%s %s %ux%u", formats[config.format], modes[config.mode], config.width, config.height);
@@ -298,12 +490,21 @@ namespace rp_demo::scenes
 
 	void unload()
 	{
-		radar = cpu_label = ram_label = nullptr;
+		radar = plots = meters = nullptr;
+		cube::bind(nullptr, nullptr, {});
+		terrain::bind(nullptr, nullptr, nullptr, {});
+		neon::bind(nullptr, nullptr, {});
+		if(ip_label) lv_obj_delete(ip_label);
+		ip_label = nullptr;
 		runtime.unload();
 	}
 
-	void tick(double cpu, unsigned rtos_free)
+	void tick()
 	{
+		cube::tick();
+		terrain::tick();
+		neon::tick();
+		update_ip(lv_tick_get());
 		const auto now = lv_tick_get();
 		if(radar && now - radar_at >= 110)
 		{
@@ -331,14 +532,6 @@ namespace rp_demo::scenes
 				lv_obj_invalidate_area(radar, &dirty);
 			}
 		}
-		if(cpu_label && ram_label && now - metrics_at >= 500)
-		{
-			metrics_at = now;
-			char text[32];
-			std::snprintf(text, sizeof text, "CPU %u %%", unsigned(cpu + 0.5));
-			if(std::strcmp(lv_label_get_text(cpu_label), text)) lv_label_set_text(cpu_label, text);
-			std::snprintf(text, sizeof text, "FreeRTOS %u KiB free", rtos_free / 1024);
-			if(std::strcmp(lv_label_get_text(ram_label), text)) lv_label_set_text(ram_label, text);
-		}
+		sample_metrics(now);
 	}
 }

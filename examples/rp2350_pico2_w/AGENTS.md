@@ -12,5 +12,8 @@ The full UI standard is retained in `frontend/ui-principles.md`; read and apply 
 
 No Python automation. Dependencies, builds, generated assets, secrets, and logs
 stay inside this demo's ignored directories. No commit, push, or root edits.
-Require an explicit, verified RP2350 USB serial; never flash the connected ESP32 boards.
+Update the HDMI application with Update-Pico.ps1 over the installed NaBootloader.
+Enter through the application API, wait for bootloader status, upload the application
+image, and wait for the bootloader to start it. USB BOOTSEL is for recovery and
+requires an explicit, verified RP2350 USB serial. Never flash the connected ESP32 boards.
 No separate flash verify/readback or broad/load/soak testing for this task.

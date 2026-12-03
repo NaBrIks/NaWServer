@@ -1,10 +1,14 @@
 [CmdletBinding()]
 param(
     [string]$SdkRoot = (Join-Path $env:USERPROFILE '.pico-sdk/sdk/2.3.1'),
-    [string]$HdmiLvglPath
+    [string]$HdmiLvglPath,
+    [string]$NaBootloaderPath,
+    [string]$NaWFstorePath,
+    [string]$UpdateKeyDirectory,
+    [uint32]$WifiProfile
 )
 $ErrorActionPreference='Stop'
-if (-not (Test-Path "$PSScriptRoot/.private/wifi_config.h")) {
+if (-not $HdmiLvglPath -and -not (Test-Path "$PSScriptRoot/.private/wifi_config.h")) {
     throw 'Prepare the demo-local .private/wifi_config.h (see README.md)'
 }
 & node "$PSScriptRoot/tools/prepare-assets.mjs"
@@ -15,7 +19,15 @@ $hdmiOptions = @()
 if($HdmiLvglPath) {
     $buildFolder = "$buildFolder/hdmi"
     $lvgl = (Resolve-Path -LiteralPath $HdmiLvglPath).Path
-    $hdmiOptions = @("-DNAWSERVER_DEMO_RP_HDMI_LVGL_PATH=$lvgl",
+    if(-not $NaBootloaderPath -or -not $NaWFstorePath) {
+        throw 'Specify -NaBootloaderPath and -NaWFstorePath for HDMI.'
+    }
+    $initialKeyDirectory = if($UpdateKeyDirectory) { (Resolve-Path -LiteralPath $UpdateKeyDirectory).Path } else { '' }
+    $hdmiOptions = @(
+        "-DNAWSERVER_DEMO_NABOOTLOADER_PATH=$((Resolve-Path -LiteralPath $NaBootloaderPath).Path)",
+        "-DNABOOTLOADER_PICO_WIFI_PROFILE=$WifiProfile",
+        "-DNABOOTLOADER_NAWFSTORE_PATH=$((Resolve-Path -LiteralPath $NaWFstorePath).Path)",
+        "-DNABOOTLOADER_KEY_DIR=$initialKeyDirectory","-DNAWSERVER_DEMO_RP_HDMI_LVGL_PATH=$lvgl",
         "-DCMAKE_C_FLAGS_RELEASE=-Os -DNDEBUG", "-DCMAKE_CXX_FLAGS_RELEASE=-Os -DNDEBUG")
     $env:PATH = "$tools/picotool/2.3.1/picotool;$env:PATH"
 }

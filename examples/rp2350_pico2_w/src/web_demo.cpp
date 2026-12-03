@@ -23,10 +23,14 @@
 #include <cstring>
 
 #if NAWSERVER_DEMO_RP_HDMI
+#include "access.hpp"
+#include "nabootloader/rp2350.h"
+#include "image_id.h"
 namespace rp_demo::video
 {
 	NaWServer::SendResult status(NaWServer::Response &);
 	NaWServer::SendResult configure(NaWServer::Request &, NaWServer::Response &);
+	NaWServer::SendResult configure_neon(NaWServer::Request &, NaWServer::Response &);
 }
 #endif
 namespace rp_demo
@@ -172,18 +176,36 @@ namespace rp_demo
 		SendResult status(Response &response)
 		{
 			char report[768];
+			const auto used_bytes = storage().filesystemUsedBytes();
+#if !NAWSERVER_DEMO_RP_HDMI
 			const auto settings = storage().settings();
+#endif
 			const int size = std::snprintf(report, sizeof(report),
 				"{\"ok\":true,\"board\":\"Pico 2 W\",\"rtos\":\"FreeRTOS\","
+#if NAWSERVER_DEMO_RP_HDMI
+				"\"bootloader\":true,\"bootloader_key_required\":%s,"
+#endif
 				"\"uptime_ms\":%llu,\"rtos_free_heap\":%u,\"rtos_min_heap\":%u,"
 				"\"fs_mounted\":%s,\"fs_bytes\":%u,\"fs_used_bytes\":%u,"
+				"\"fs_free_bytes\":%u,"
+#if NAWSERVER_DEMO_RP_HDMI
+				"\"nvs_bytes\":%u,\"name\":\"Pico 2 W\"}",
+#else
 				"\"nvs_bytes\":%u,\"nvs_generation\":%llu,\"boot_count\":%u,\"save_count\":%u,\"name\":\"%s\"}",
+#endif
+#if NAWSERVER_DEMO_RP_HDMI
+				nb::web::accessKeyRequired() ? "true" : "false",
+#endif
 				static_cast<unsigned long long>(time_us_64() / 1000),
 				unsigned(xPortGetFreeHeapSize()), unsigned(xPortGetMinimumEverFreeHeapSize()),
 				storage().filesystemMounted() ? "true" : "false", unsigned(filesystem_bytes),
-				unsigned(storage().filesystemUsedBytes()), unsigned(settings_bytes),
-				static_cast<unsigned long long>(storage().settingsGeneration()),
+				unsigned(used_bytes), storage().filesystemMounted() ? unsigned(filesystem_bytes - used_bytes) : 0u,
+#if NAWSERVER_DEMO_RP_HDMI
+				unsigned(NB_NVS_SIZE));
+#else
+				unsigned(settings_bytes), static_cast<unsigned long long>(storage().settingsGeneration()),
 				unsigned(settings.boot_count), unsigned(settings.save_count), settings.name);
+#endif
 			if(size < 0 || std::size_t(size) >= sizeof(report)) return response.text(500, "Status capacity exceeded");
 			return response.send(200, "application/json", {reinterpret_cast<const std::uint8_t *>(report), std::size_t(size)});
 		}
@@ -211,6 +233,7 @@ namespace rp_demo
 			return response.redirect("/#lab");
 		}
 
+#if !NAWSERVER_DEMO_RP_HDMI
 		SendResult saveSettings(Request &request, Response &response)
 		{
 			auto settings = storage().settings();
@@ -227,6 +250,7 @@ namespace rp_demo
 			if(!storage().saveSettings(settings)) return response.text(500, "NVS commit failed");
 			return status(response);
 		}
+#endif
 
 		        #if NAWSERVER_DEMO_API_KEYS
         auto keys_handler = [](Context &context){ return api_keys.http(context); };
@@ -253,18 +277,39 @@ namespace rp_demo
 		Route control_route("/api/v2/control", HttpMethod::Post, showcase::command, {}, AccessPolicy::require(1), {}, private_chain);
 		Route status_route("/api/status", HttpMethod::Get, status);
 		Route storage_route("/api/storage", HttpMethod::Get, status);
+#if !NAWSERVER_DEMO_RP_HDMI
 		Route settings_route("/api/settings", HttpMethod::Get, status);
 		Route save_route("/api/settings", HttpMethod::Post, saveSettings);
+#endif
 		Route echo_route("/echo", HttpMethod::Post, echo);
 		Route parameters_route("/parameters", HttpMethod::Any, parameters);
 		Route private_route("/private", HttpMethod::Get, privatePage, {}, AccessPolicy::authenticated(), {}, private_chain);
 		#if NAWSERVER_DEMO_RP_HDMI
+		__attribute__((used, section(".embedded_block"), aligned(4)))
+		const char hdmi_image_id[] = NABOOTLOADER_HDMI_IMAGE_ID;
+
+		SendResult enterBootloader(Request &request, Response &response)
+		{
+			if(!nb::web::authorized(request.header(nb::web::key_header).value_or("")))
+				return response.text(403, "Update key rejected");
+			const auto alarm = add_alarm_in_ms(1000, [](alarm_id_t, void *) -> int64_t
+			{
+				nb_rp2350_request_service();
+				return 0;
+			}, nullptr, true);
+			if(alarm <= 0)
+				return response.text(503, "Could not schedule reset");
+			return response.text(202, "/bootloader");
+		}
+
+		Route enter_bootloader(nb::web::enter_path, HttpMethod::Post, enterBootloader);
 		Route video_status("/api/rp/video", HttpMethod::Get, video::status);
 		Route video_config("/api/rp/video", HttpMethod::Post, video::configure, {}, AccessPolicy::require(1), {}, private_chain);
+		Route neon_config("/api/rp/video/neon", HttpMethod::Post, video::configure_neon, {}, AccessPolicy::require(1), {}, private_chain);
 #endif
 		HandlerBase *const handlers[]{
 #if NAWSERVER_DEMO_RP_HDMI
-			&video_status, &video_config,
+			&video_status, &video_config, &neon_config, &enter_bootloader,
 #endif
 #if NAWSERVER_DEMO_API_KEYS
             &keys_get,&keys_post,
@@ -272,7 +317,10 @@ namespace rp_demo
             &health_route, &status_route, &storage_route,
 			&info_route, &summary_route, &tasks_route, &api_echo_route, &stream_route, &redirect_route,
 			&auth_route, &admin_route, &led_route, &experiments_route, &control_route,
-			&settings_route, &save_route, &echo_route, &parameters_route, &private_route, &websocket,
+#if !NAWSERVER_DEMO_RP_HDMI
+			&settings_route, &save_route,
+#endif
+			&echo_route, &parameters_route, &private_route, &websocket,
 
 			&asset_handler};
 		HttpLimits makeLimits()
@@ -295,6 +343,10 @@ namespace rp_demo
 
 	bool startWebServer()
 	{
+#if NAWSERVER_DEMO_RP_HDMI
+		if(!nb::web::initializeAccessKey())
+			printf("Bootloader access settings unavailable\n");
+#endif
 		#if NAWSERVER_DEMO_API_KEYS
         printf("KEY_STORE_READY=%u\n",api_keys.initialize());
 #endif
