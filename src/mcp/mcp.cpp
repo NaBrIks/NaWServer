@@ -313,10 +313,16 @@ namespace NaWServer::mcp
 			if(!tool || !tool->callback) return error(writer, document, id, -32602, "Unknown tool");
 
 			prefix(writer, document, id);
-			writer.append(modern
-			? ",\"result\":{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":"
-			: ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":");
-			auto result = tool->callback(tool->context, document, arguments, writer);
+			writer.append(modern ? ",\"result\":{\"resultType\":\"complete\",\"content\":[{" :
+			    ",\"result\":{\"content\":[{");
+			if(tool->image_mime)
+			{
+				writer.append("\"type\":\"image\",\"mimeType\":");
+				writer.string(tool->image_mime);
+				writer.append(",\"data\":");
+			}
+			else writer.append("\"type\":\"text\",\"text\":");
+			const auto result = tool->callback(tool->context, document, arguments, writer);
 			if(result != ToolResult::Success)
 			{
 				// Discard all callback bytes before constructing the alternative response.

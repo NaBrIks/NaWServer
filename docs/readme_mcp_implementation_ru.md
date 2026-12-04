@@ -108,10 +108,15 @@ HTTP+SSE2024 transport или arbitrary device execution. Статический
 
 ## Application и storage ownership
 
-Core содержит static borrowed Tool array (name/description/inputSchema/callback/
-context/readOnly). Callback завершается синхронно и пишет одну text string;
-arguments views не могут уйти в очередь. Новые mutating tools потребуют собственную
-bounded typed command copy/queue приложения и его policy; данный MVP их не добавляет.
+Приложение передаёт статический массив инструментов. Callback синхронно записывает
+одну строку через `Writer::string()`. Если `mcp::Tool::image_mime` равен `nullptr`, ответ
+содержит текст. Для изображения укажите MIME-тип, например `image/png`, и передайте
+в callback готовую строку Base64. Ответ содержит `type: image`, `mimeType` и `data`.
+Ответ должен помещаться в буфер `mcp::Workspace::output_capacity`.
+
+Заимствованные аргументы действуют только до возврата из callback. Для инструментов,
+меняющих состояние, приложение задаёт политику и при необходимости копирует аргументы
+в свою очередь с ограниченным размером.
 
 `examples/common/demo_mcp.hpp` — application-owned glue, не библиотечный product API.
 Во всех трёх demo: `device_info({})` возвращает target/SDK/uptime/free heap JSON как

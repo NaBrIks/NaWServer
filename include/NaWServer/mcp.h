@@ -23,6 +23,9 @@ namespace NaWServer::mcp
 		ToolCallback callback;
 		void *context{};
 		bool read_only = true;
+		// Optional standard image content; callback emits the base64 data string.
+		// Null preserves the existing text result contract.
+		const char *image_mime = nullptr;
 	};
 	using OriginPolicy = bool (*)(void *, std::string_view);
 	struct Workspace

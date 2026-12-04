@@ -360,3 +360,10 @@ if(MSVC)
     # remaining Windows protocol/lifecycle/memory-limit tests stay enabled.
     set_tests_properties(websocket_admission http_prepared_body tcp_storage PROPERTIES DISABLED TRUE)
 endif()
+
+if(NAWSERVER_MCP)
+    add_executable(mcp_image_test mcp_image_test.cpp)
+    target_link_libraries(mcp_image_test PRIVATE nawserver_http)
+    target_compile_features(mcp_image_test PRIVATE cxx_std_17)
+    add_test(NAME mcp_image COMMAND mcp_image_test)
+endif()
