@@ -25,6 +25,10 @@
 #define NAWSERVER_DEMO_RP_NO_WEB_BASELINE 0
 #endif
 
+#ifdef NAWSERVER_DEMO_RP_HDMI
+extern "C" uint32_t compact_hdmi_frames();
+extern "C" void compact_hdmi_start();
+#endif
 namespace
 {
 	compact::RpPlatform platform;
@@ -318,7 +322,10 @@ namespace
 				std::printf("COMPACT_STATUS link=%d ip=%s web=%u heap=%u min_heap=%u mode=%s slot=%s\n",
 				    status, address, started, unsigned(xPortGetFreeHeapSize()), unsigned(xPortGetMinimumEverFreeHeapSize()),
 				    wpa3 ? "WPA3" : "WPA2", compact::rp::Ota::runningSlot());
-				previous_status = status;
+				#ifdef NAWSERVER_DEMO_RP_HDMI
+                std::printf("COMPACT_HDMI frames=%lu\n", static_cast<unsigned long>(compact_hdmi_frames()));
+#endif
+                previous_status = status;
 				if(requested)
 				{
 #if NAWSERVER_DEMO_RP_STARTUP_MEASURE
@@ -361,6 +368,10 @@ namespace
 			{
 				connecting = false;
 				reported = true;
+#ifdef NAWSERVER_DEMO_RP_HDMI
+                static bool hdmi_started = false;
+                if(!hdmi_started) { compact_hdmi_start(); hdmi_started = true; }
+#endif
 				char address[16]; cyw43_arch_lwip_begin();
 				ip4addr_ntoa_r(netif_ip4_addr(&cyw43_state.netif[CYW43_ITF_STA]), address, sizeof(address));
 				cyw43_arch_lwip_end(); std::printf("COMPACT_WEB=%s port=80 ready=%u slot=%s\n", address, started, compact::rp::Ota::runningSlot());

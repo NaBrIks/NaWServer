@@ -143,3 +143,15 @@ add_custom_command(TARGET nawserver_compact_rp POST_BUILD
     COMMAND "${NAWSERVER_DEMO_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/check-image.mjs" "${CMAKE_CURRENT_BINARY_DIR}/nawserver_compact_rp.ota.uf2"
     VERBATIM)
 endif()
+
+set(NAWSERVER_DEMO_RP_LVGL_PATH "" CACHE PATH "Enable HDMI demo with this LVGL source tree")
+if(NAWSERVER_DEMO_RP_LVGL_PATH)
+    file(GLOB_RECURSE compact_lvgl_sources CONFIGURE_DEPENDS "${NAWSERVER_DEMO_RP_LVGL_PATH}/src/*.c")
+    add_library(compact_rp_lvgl STATIC ${compact_lvgl_sources})
+    target_include_directories(compact_rp_lvgl PUBLIC "${NAWSERVER_DEMO_RP_LVGL_PATH}")
+    target_compile_definitions(compact_rp_lvgl PUBLIC LV_CONF_SKIP=1 LV_USE_OS=0)
+    target_compile_options(compact_rp_lvgl PRIVATE -Os)
+    target_sources(nawserver_compact_rp PRIVATE src/hdmi_demo.c)
+    target_compile_definitions(nawserver_compact_rp PRIVATE NAWSERVER_DEMO_RP_HDMI=1)
+    target_link_libraries(nawserver_compact_rp PRIVATE compact_rp_lvgl hardware_dma)
+endif()
