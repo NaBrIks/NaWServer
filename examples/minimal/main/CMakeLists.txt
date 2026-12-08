@@ -1,7 +1,9 @@
 idf_component_register(SRCS main.cpp self_test.cpp ../../../tests/url_parameters_test.cpp ../../../tests/response_test.cpp INCLUDE_DIRS . ../../../src
-    PRIV_REQUIRES NaWServer esp_wifi esp_event esp_netif nvs_flash lwip freertos esp_timer esp_system esp_app_format)
-target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_17)
-target_compile_options(${COMPONENT_LIB} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17;-fstack-usage>)
+    PRIV_REQUIRES NaWServer nawfstore esp_wifi esp_event esp_netif nvs_flash lwip freertos esp_timer esp_system esp_app_format)
+target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_20)
+target_compile_options(${COMPONENT_LIB} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++20;-fstack-usage>)
+# The URL self-test fixtures pass encoded UTF-8 bytes into the char-based HTTP API.
+set_source_files_properties(self_test.cpp PROPERTIES COMPILE_OPTIONS -fno-char8_t)
 set(HTTP_TEST_FRONTEND "${CMAKE_CURRENT_LIST_DIR}/../../../frontend/http-test")
 set(HTTP_TEST_PROFILE "${CMAKE_CURRENT_LIST_DIR}/../frontend/http-test-config.json.in")
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/HttpTestProfile.cmake")

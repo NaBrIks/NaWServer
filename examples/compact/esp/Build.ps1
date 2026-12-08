@@ -64,7 +64,6 @@ if($WifiHeader){
   Copy-Item -LiteralPath $sourceHeader -Destination $privateHeader
  }
 }
-if(-not (Test-Path -LiteralPath $privateHeader -PathType Leaf)){throw 'Provide -WifiHeader once to prepare the compact demo Wi-Fi configuration'}
 if(-not $PSBoundParameters.ContainsKey('BuildDirectory')){
  $suffix=if($NAWSERVER_DEMO_MEMORY_PROFILE -eq 'baseline'){''}else{"-$NAWSERVER_DEMO_MEMORY_PROFILE"}
  if($NAWSERVER_DEMO_TX_MEMORY_MODE -ne 0){$suffix+="-tx$NAWSERVER_DEMO_TX_MEMORY_MODE"}
@@ -105,10 +104,10 @@ $env:IDF_PYTHON_ENV_PATH=Join-Path $env:USERPROFILE '.platformio/penv/.espidf-5.
 $env:PYTHONPATH="$env:IDF_PYTHON_ENV_PATH/Lib/site-packages"
 $localEsptool=Join-Path $PSScriptRoot '../../../local/host-tools/esptool5/Lib/site-packages'
 if(Test-Path $localEsptool){$env:PYTHONPATH+=';'+(Resolve-Path $localEsptool).Path}
-$toolchain=if($Target -in @('esp32c3','esp32c6')){'toolchain-riscv32-esp@14.2.0+20260121'}else{'toolchain-xtensa-esp-elf'}
+$toolchain=if($Target -in @('esp32c3','esp32c6')){'toolchain-riscv32-esp@14.2.0+20260121'}else{'toolchain-xtensa-esp-elf@14.2.0+20260121'}
 $env:PATH="$packages/$toolchain/bin;$packages/tool-ninja;$env:PATH"
 $env:ESP_ROM_ELF_DIR="$packages/tool-esp-rom-elfs"
-$env:IDF_COMPONENT_MANAGER='0'
+$env:IDF_COMPONENT_MANAGER='1'
 $env:IDF_COMPONENT_CHECK_NEW_VERSION='0'
 $defaults=Join-Path $PSScriptRoot 'sdkconfig.defaults'
 $existingWorkerConfig=Join-Path $BuildDirectory 'sdkconfig'

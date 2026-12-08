@@ -12,7 +12,7 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
 endif()
 idf_component_register(SRCS main.cpp ../../platform/esp.cpp ../../common/demo.cpp
     INCLUDE_DIRS . ../../common ../../platform
-    PRIV_REQUIRES NaWServer app_update esp_wifi esp_event esp_netif nvs_flash esp_timer esp_system esp_hw_support mbedtls esp_driver_usb_serial_jtag)
+    PRIV_REQUIRES NaWServer nawfstore app_update esp_wifi esp_event esp_netif nvs_flash esp_timer esp_system esp_hw_support mbedtls esp_driver_usb_serial_jtag)
 
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     set(NAWSERVER_DEMO_README_PROFILE "0" CACHE STRING "Optional measured README fixture: off/min/normal/max")
@@ -96,7 +96,7 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     if(NOT NAWSERVER_DEMO_TX_ALIGNMENT_REMAINDER EQUAL 0)
         message(FATAL_ERROR "NAWSERVER_DEMO_TX_BLOCK_BYTES must be a multiple of 16")
     endif()
-    target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_17)
+    target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_20)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE NAWSERVER_DEMO_TX_MEMORY_MODE=${NAWSERVER_DEMO_TX_MEMORY_MODE}
         NAWSERVER_DEMO_TX_EXECUTOR=${NAWSERVER_DEMO_TX_EXECUTOR}
         NAWSERVER_DEMO_TX_METADATA_MODE=${NAWSERVER_DEMO_TX_METADATA_MODE} NAWSERVER_DEMO_TX_PAYLOAD_PSRAM=${NAWSERVER_DEMO_TX_PAYLOAD_PSRAM}

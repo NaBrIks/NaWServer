@@ -12,6 +12,7 @@
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "../../common/wifi_station.hpp"
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include <cstring>
@@ -94,9 +95,6 @@ namespace
 	HttpServer server(backend, routes, {}, DefaultHeaders(defaults));
 	void network(void *, esp_event_base_t base, int32_t id, void *data)
 	{
-		if(base == WIFI_EVENT && id == WIFI_EVENT_STA_START)
-			esp_wifi_connect();
-
 		if(base == IP_EVENT && id == IP_EVENT_STA_GOT_IP)
 		{
 			auto *got = static_cast<ip_event_got_ip_t *>(data);
@@ -115,25 +113,9 @@ extern "C" void app_main()
 
 	if(transport.start().status != tcp::Status::Ok) std::abort();
 	if(server.begin() != HttpError::Ok) std::abort();
-	ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, network, nullptr));
 	ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, network, nullptr));
-	if(!std::strlen(NAWSERVER_DEMO_WIFI_SSID))
-	{
-		ESP_LOGW("sse_example", "Provide ignored wifi_secret.hpp");
-		return;
-	}
-
-	esp_netif_create_default_wifi_sta();
-	wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-	ESP_ERROR_CHECK(esp_wifi_init(&init));
-	ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-	wifi_config_t wifi{};
-	strlcpy(reinterpret_cast<char *>(wifi.sta.ssid), NAWSERVER_DEMO_WIFI_SSID, sizeof(wifi.sta.ssid));
-	strlcpy(reinterpret_cast<char *>(wifi.sta.password), NAWSERVER_DEMO_WIFI_PASSWORD, sizeof(wifi.sta.password));
-	ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-	ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi));
-	ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
-	ESP_ERROR_CHECK(esp_wifi_start());
+	static nawserver_demo::WifiStation station;
+	(void)station.start(NAWSERVER_DEMO_WIFI_SSID, NAWSERVER_DEMO_WIFI_PASSWORD);
 	// An application that shuts down must stop publishers, wait events.stop(),
 	// then call server.end(); never stop from a URI callback.
 }

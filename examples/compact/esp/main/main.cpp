@@ -22,6 +22,7 @@
 #include <esp_event.h>
 #include <esp_netif.h>
 #include <esp_wifi.h>
+#include "../../../common/wifi_station.hpp"
 #include <nvs_flash.h>
 #include <esp_system.h>
 #if NAWSERVER_DEMO_MEMORY_PROBE || NAWSERVER_DEMO_MEMORY_SAMPLER
@@ -157,36 +158,41 @@ public:
  }
 };
 #endif
-void networkEvent(void *,esp_event_base_t base,std::int32_t id,void *)
+void networkEvent(void *, esp_event_base_t base, std::int32_t id, void *)
 {
- if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_START)(void)esp_wifi_connect();
- if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_DISCONNECTED){xEventGroupClearBits(network_events,got_address);(void)esp_wifi_connect();}
- if(base==IP_EVENT&&id==IP_EVENT_STA_GOT_IP)xEventGroupSetBits(network_events,got_address);
+	if(base == IP_EVENT && id == IP_EVENT_STA_GOT_IP)
+		xEventGroupSetBits(network_events, got_address);
+	else if((base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) ||
+	        (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP))
+		xEventGroupClearBits(network_events, got_address);
 }
-void connectNetwork()
+
+bool connectNetwork()
 {
- ESP_ERROR_CHECK(esp_netif_init());ESP_ERROR_CHECK(esp_event_loop_create_default());
- network_events=xEventGroupCreate();if(!network_events)std::abort();
- esp_netif_create_default_wifi_sta();wifi_init_config_t init=WIFI_INIT_CONFIG_DEFAULT();
- ESP_ERROR_CHECK(esp_wifi_init(&init));ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
- ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
- ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,networkEvent,nullptr));
- ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,networkEvent,nullptr));
- wifi_config_t wifi{};
- strlcpy(reinterpret_cast<char*>(wifi.sta.ssid),NAWSERVER_DEMO_WIFI_SSID,sizeof(wifi.sta.ssid));
- strlcpy(reinterpret_cast<char*>(wifi.sta.password),NAWSERVER_DEMO_WIFI_PASSWORD,sizeof(wifi.sta.password));
- ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA,&wifi));
- ESP_ERROR_CHECK(esp_wifi_start());
+	ESP_ERROR_CHECK(esp_netif_init());
+	ESP_ERROR_CHECK(esp_event_loop_create_default());
+	network_events = xEventGroupCreate();
+	if(!network_events)
+		std::abort();
+
+	ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, networkEvent, nullptr));
+	ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, networkEvent, nullptr));
+	ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, networkEvent, nullptr));
+	static nawserver_demo::WifiStation station;
+	return station.start(NAWSERVER_DEMO_WIFI_SSID, NAWSERVER_DEMO_WIFI_PASSWORD);
 }
+
 }
 extern "C" void app_main()
 {
  setvbuf(stdout,nullptr,_IONBF,0);
  ESP_ERROR_CHECK(nvs_flash_init()); // Never erase another application's settings.
- connectNetwork();
+ const auto network_started = connectNetwork();
 #if NAWSERVER_DEMO_MEMORY_LINK_PROFILE
+ (void)network_started;
  compact::measurement::linkProfile();
 #else
+ if(!network_started) return;
 #if NAWSERVER_DEMO_MEMORY_BREAKDOWN
  const auto measurement_ready=xEventGroupWaitBits(network_events,got_address,pdFALSE,pdFALSE,pdMS_TO_TICKS(60000));
  if(!(measurement_ready&got_address))esp_restart();
@@ -201,8 +207,8 @@ extern "C" void app_main()
 #if NAWSERVER_DEMO_MEMORY_BREAKDOWN
  compact::measurement::snapshot("platform_initialized");
 #endif
- const auto ready=xEventGroupWaitBits(network_events,got_address,pdFALSE,pdFALSE,pdMS_TO_TICKS(60000));
- if(!(ready&got_address)){printf("COMPACT network timeout\n");esp_restart();}
+ // The profile manager keeps trying saved networks until one has an IP.
+ xEventGroupWaitBits(network_events, got_address, pdFALSE, pdFALSE, portMAX_DELAY);
 #if NAWSERVER_DEMO_README_PROFILE
  compact::readme::run(platform);
 #endif

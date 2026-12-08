@@ -6,6 +6,7 @@
 - [WSClient — исходящий WebSocket и управление OBS](readme_ws_client_ru.md).
 
 - [English README](../Readme.md) / [Русское README](../Readme.ru.md): возможности, переключатели, измерения и ограничения.
+- [16.11.2026 — Wi-Fi через NaWFstore в демо ESP-IDF](readme_20261116_demo_wifi_nawfstore_ru.md).
 - [06.11.2026: Мини / Нормальный / Максимальный на C3/S3, память с процентами и CPU/API p95](readme_profile_benchmarks_ru.md).
 - [06.11.2026: основная программа и веб — сроки задач, приоритеты, ядра и задержки HTTP/WS/SSE](readme_async_workload_ru.md).
 - [Проверка выпуска 30.10.2026](reviews/2026-10-30_release.md), [происхождение и MIT](reviews/2026-10-30_provenance.md), [сторонние лицензии](../THIRD_PARTY_NOTICES.md).

@@ -9,7 +9,7 @@ Versioned SDK folders below are relative to the selected packages directory.
 
 - `framework-espidf-v5.5.6`: default profiles; RISC-V GCC `14.2.0+20260121`.
 - `framework-espidf-v6.1`: IDF 6 profiles; RISC-V GCC `15.2.0+20251204`.
-- Current Xtensa profiles use GCC `14.2.0+20251107`.
+- The six network demos use Xtensa GCC `14.2.0+20260121` with IDF 5.5.6.
 
 Samples pin Espressif32 8.0.0 and use `symlink://` to reuse an installed SDK.
 Alternative paths and version profiles are supported when explicitly configured

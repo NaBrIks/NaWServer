@@ -56,7 +56,7 @@ Python-окружение и скомпилированные `.pio`-объек�
 | Дополнительные IDF 6-профили NaWServer | 6.1 |
 | RISC-V GCC для IDF 5.5.6 | 14.2.0+20260121 |
 | RISC-V GCC для IDF 6.1 | 15.2.0+20251204 |
-| Xtensa GCC, текущие профили NaWServer | 14.2.0+20251107 |
+| Xtensa GCC, сетевые демо NaWServer на IDF 5.5.6 | 14.2.0+20260121 |
 | Xtensa GCC, текущие профили NaCBORUIforLVGL и NaBTools | 14.2.0+20260121 |
 | CMake / Ninja в использованном наборе PlatformIO | 3.30.2 / 1.9.0 |
 | Node.js для frontend/pack/preview | 24.14.0 как базовый вариант; также учитывать engines проекта |

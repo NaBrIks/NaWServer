@@ -4,3 +4,6 @@ dependencies:
   espressif/esp_lcd_touch: "1.2.1"
   espressif/esp_lcd_touch_gt911: "1.1.3"
   espressif/led_strip: "3.0.1"
+  nawfstore:
+    git: https://github.com/NaBrIks/NaWFstore.git
+    version: 3be125baaaae60da5f29b65079ab7f1a3674b80e

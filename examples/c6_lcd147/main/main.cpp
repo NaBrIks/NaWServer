@@ -15,6 +15,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "../../common/wifi_station.hpp"
 #include "esp_timer.h"
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
@@ -576,24 +577,7 @@ namespace
 
 	void on_wifi(void *, esp_event_base_t base, int32_t id, void *data)
 	{
-		if(base == WIFI_EVENT && (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED))
-		{
-			if(id == WIFI_EVENT_STA_DISCONNECTED)
-			{
-				auto *event = static_cast<wifi_event_sta_disconnected_t *>(data);
-				ESP_LOGW("c6_demo", "Wi-Fi disconnected, reason=%u", event->reason);
-			}
-
-			static unsigned retries = 0;
-			if(id == WIFI_EVENT_STA_START || retries++ < 10)
-			{
-				const auto result = esp_wifi_connect();
-				ESP_LOGI("c6_demo", "Wi-Fi connect: %s", esp_err_to_name(result));
-			}
-			else
-				ESP_LOGW("c6_demo", "Reconnect limit reached");
-		}
-		else if(base == IP_EVENT && id == IP_EVENT_STA_GOT_IP)
+		if(base == IP_EVENT && id == IP_EVENT_STA_GOT_IP)
 		{
 			auto *event = static_cast<ip_event_got_ip_t *>(data);
 			ESP_LOGI("c6_demo", "IP: " IPSTR, IP2STR(&event->ip_info.ip));
@@ -630,24 +614,9 @@ extern "C" void app_main()
 	if(server.begin() != HttpError::Ok)
 		std::abort();
 
-	if(std::strlen(NAWSERVER_DEMO_WIFI_SSID))
-	{
-		esp_netif_create_default_wifi_sta();
-		wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
-		ESP_ERROR_CHECK(esp_wifi_init(&config));
-		ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-		ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
-		wifi_config_t wifi{};
-		strlcpy(reinterpret_cast<char *>(wifi.sta.ssid), NAWSERVER_DEMO_WIFI_SSID, sizeof(wifi.sta.ssid));
-		strlcpy(reinterpret_cast<char *>(wifi.sta.password), NAWSERVER_DEMO_WIFI_PASSWORD, sizeof(wifi.sta.password));
-		ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, nullptr));
-		ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi, nullptr));
-		ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-		ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi));
-		ESP_ERROR_CHECK(esp_wifi_start());
-	}
-	else
-		ESP_LOGW("c6_demo", "No Wi-Fi config: set ignored main/wifi_secret.hpp before hardware run");
+	ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi, nullptr));
+	static nawserver_demo::WifiStation station;
+	(void)station.start(NAWSERVER_DEMO_WIFI_SSID, NAWSERVER_DEMO_WIFI_PASSWORD);
 
 	TickType_t wake = xTaskGetTickCount();
 	unsigned tick = 0;
