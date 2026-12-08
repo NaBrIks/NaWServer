@@ -202,6 +202,17 @@ namespace NaWServer::tcp::detail
 #endif
 	}
 
+#if !defined(_WIN32)
+	static void initializeFiber(Worker &worker, std::size_t index)
+	{
+		check(getcontext(&worker.fiber) == 0, __LINE__);
+		worker.fiber.uc_stack.ss_sp = worker.stack.data();
+		worker.fiber.uc_stack.ss_size = worker.stack.size();
+		worker.fiber.uc_link = &scheduler_context;
+		makecontext(&worker.fiber, reinterpret_cast<void (*)()>(enterWorker), 1, static_cast<unsigned>(index));
+	}
+#endif
+
 	Worker *startTcpWorker(void (*entry)(void *), void *context, WorkerRole) noexcept
 	{
 		for(std::size_t index = 0; index < test_workers.size(); ++index)
@@ -220,11 +231,7 @@ namespace NaWServer::tcp::detail
 			worker.fiber = CreateFiber(64 * 1024, enterWorker, &worker);
 			check(worker.fiber != nullptr, __LINE__);
 #else
-			check(getcontext(&worker.fiber) == 0, __LINE__);
-			worker.fiber.uc_stack.ss_sp = worker.stack.data();
-			worker.fiber.uc_stack.ss_size = worker.stack.size();
-			worker.fiber.uc_link = &scheduler_context;
-			makecontext(&worker.fiber, reinterpret_cast<void (*)()>(enterWorker), 1, static_cast<unsigned>(index));
+			initializeFiber(worker, index);
 #endif
 			++worker_starts;
 			return &worker;
