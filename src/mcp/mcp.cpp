@@ -379,7 +379,10 @@ namespace NaWServer::mcp
 			auto output_limits = config_.limits;
 			output_limits.input_bytes = workspace_.output_capacity;
 			json::Document validation(workspace_.reader_storage, workspace_.reader_storage_bytes, output_limits);
-			if(validation.parse(reply.body) != json::Error::None)
+			const auto parsed = validation.parse(reply.body);
+			const auto result = parsed == json::Error::None ? validation.member(validation.root(), "result") : json::Value{};
+			const auto content = result ? validation.member(result, "content") : json::Value{};
+			if(parsed != json::Error::None || (content && content.type() != json::Type::Array))
 			{
 				static constexpr std::string_view invalid =
 				    "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32603,\"message\":\"Invalid bounded tool output\"}}";

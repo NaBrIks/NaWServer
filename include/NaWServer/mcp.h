@@ -29,6 +29,7 @@ namespace NaWServer::mcp
 		// Optional standard image content; callback emits the base64 data string.
 		// Null preserves the existing text result contract.
 		const char *image_mime = nullptr;
+		// When supplied, this callback owns the content array and takes precedence over callback/image_mime.
 		ToolContentCallback content_callback = nullptr;
 	};
 	using OriginPolicy = bool (*)(void *, std::string_view);

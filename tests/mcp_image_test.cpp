@@ -17,6 +17,13 @@ namespace
 		return w.string("aGVsbG8=") ? mcp::ToolResult::Success : mcp::ToolResult::Failed;
 	}
 
+	mcp::ToolResult raw(void *context, const json::Document &, json::Value, json::Writer &w, bool &is_error)
+	{
+		is_error = true;
+		w.append(static_cast<const char *>(context));
+		return mcp::ToolResult::Success;
+	}
+
 	mcp::ToolResult oversized(void *, const json::Document &, json::Value, json::Writer &w)
 	{
 		return w.string(std::string(10000, 'x')) ? mcp::ToolResult::Success : mcp::ToolResult::Failed;
@@ -63,6 +70,26 @@ int main()
 			if(!parsed.boolean(parsed.member(result, "isError"), failed) || !failed || parsed.member(first, "data"))
 				return 5;
 		}
+	}
+	char array[] = R"([{"type":"text","text":"message"}])", scalar[] = "123", invalid[] = "[";
+	std::string overflow(2 * sizeof(output), 'x');
+	for (char *value : {array, scalar, invalid, overflow.data()})
+	{
+		const mcp::Tool tool{"raw", "raw", "{}", text, value, true, nullptr, raw};
+		mcp::Endpoint raw_endpoint(&tool, 1, workspace);
+		const auto reply = raw_endpoint.dispatch(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"raw"}})");
+		if (value != array)
+		{
+			if (reply.status != 500) return 6;
+			continue;
+		}
+		json::Document parsed(reader, sizeof(reader));
+		if (reply.status != 200 || parsed.parse(reply.body) != json::Error::None) return 7;
+		const auto result = parsed.member(parsed.root(), "result");
+		const auto first = parsed.element(parsed.member(result, "content"), 0);
+		bool is_error = false;
+		if (!parsed.boolean(parsed.member(result, "isError"), is_error) || !is_error ||
+		    !parsed.equals(parsed.member(first, "text"), "message")) return 8;
 	}
 	std::cout << "PASS: legacy text, typed image and bounded overflow error\n";
 }
