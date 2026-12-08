@@ -3,9 +3,11 @@
 #include "video_scenes.hpp"
 #include "video_cube.hpp"
 #include "video_terrain.hpp"
+#include "video_terrain_gneon.hpp"
 #include "video_neon.hpp"
 #include "lvgl.h"
 #include "pico/stdlib.h"
+#include "pico/mutex.h"
 #include "hardware/dma.h"
 #include "hardware/gpio.h"
 #include "hardware/irq.h"
@@ -58,25 +60,13 @@ namespace rp_demo::video
 		std::atomic<const std::uint8_t *> scanout_pixels{nullptr};
 		std::atomic<std::uint32_t> blank_frames{0};
 		bool running = false, preparing_frame = false;
-		std::atomic<std::uint32_t> requested{0}, actual{0};
+		auto_init_mutex(config_mutex);
+		bool has_requested = false, has_actual = false;
+		Config requested_config{}, actual_config{};
 		std::atomic<const char *> failure{nullptr};
 		lv_display_t *display = nullptr;
 		std::uint8_t *pixels = nullptr;
 		Config rendering{};
-
-		std::uint32_t pack(Config c)
-		{
-			static_assert(mode_count <= 4 && scene_count <= 8 && timings[2].width / width_step < 64 && max_output_height < 1024);
-			return (c.width / width_step) | (c.height << 6) | (c.format << 16) | (c.mode << 19) |
-				(c.scene << 21) | (c.refresh_hz << 24) | (std::uint32_t(c.cube_wire) << 30) |
-				(std::uint32_t(c.allow_crop) << 31);
-		}
-
-		Config unpack(std::uint32_t value)
-		{
-			return {(value & 63) * width_step, (value >> 6) & 1023, (value >> 16) & 7,
-				(value >> 19) & 3, (value >> 21) & 7, (value >> 24) & 63, bool(value & (1u << 30)), bool(value & (1u << 31))};
-		}
 
 		void frame_complete();
 
@@ -321,6 +311,7 @@ namespace rp_demo::video
 			const auto c = rendering;
 			cube::overlay(disp, *area, data, c);
 			terrain::overlay(disp, *area, data, c);
+			terrain_gneon::overlay(disp, *area, data, c);
 			neon::overlay(disp, *area, data, c);
 			const unsigned depth = bits[c.format], stride = c.width * depth / 8;
 			const unsigned width = lv_area_get_width(area);
@@ -374,6 +365,7 @@ namespace rp_demo::video
 		{
 			cube::overlay(disp, *area, data, rendering);
 			terrain::overlay(disp, *area, data, rendering);
+			terrain_gneon::overlay(disp, *area, data, rendering);
 			neon::overlay(disp, *area, data, rendering);
 			if(rendering.mode == direct_single || !lv_display_flush_is_last(disp))
 			{
@@ -410,7 +402,10 @@ namespace rp_demo::video
 					start(config);
 				}
 				rendering = config;
-				actual.store(pack(config));
+				mutex_enter_blocking(&config_mutex);
+				actual_config = config;
+				has_actual = true;
+				mutex_exit(&config_mutex);
 				return true;
 			}
 
@@ -484,7 +479,10 @@ namespace rp_demo::video
 				next_pixels.store(pixels, std::memory_order_release);
 				wait_for_scanout(display);
 			}
-			actual.store(pack(config));
+			mutex_enter_blocking(&config_mutex);
+			actual_config = config;
+			has_actual = true;
+			mutex_exit(&config_mutex);
 			return loaded;
 		}
 	}
@@ -492,13 +490,40 @@ namespace rp_demo::video
 	bool request(Config c)
 	{
 		if(required(c) > arena_bytes) return false;
-		std::uint32_t empty = 0;
-		return requested.compare_exchange_strong(empty, pack(c));
+		mutex_enter_blocking(&config_mutex);
+		const bool accepted = !has_requested;
+		if(accepted)
+		{
+			requested_config = c;
+			has_requested = true;
+		}
+		mutex_exit(&config_mutex);
+		return accepted;
 	}
 
-	Config active() { return unpack(actual.load()); }
-	bool pending() { return requested.load() != 0; }
-	bool ready() { return actual.load() != 0; }
+	Config active()
+	{
+		mutex_enter_blocking(&config_mutex);
+		const Config c = actual_config;
+		mutex_exit(&config_mutex);
+		return c;
+	}
+
+	bool pending()
+	{
+		mutex_enter_blocking(&config_mutex);
+		const bool value = has_requested;
+		mutex_exit(&config_mutex);
+		return value;
+	}
+
+	bool ready()
+	{
+		mutex_enter_blocking(&config_mutex);
+		const bool value = has_actual;
+		mutex_exit(&config_mutex);
+		return value;
+	}
 	const char *error() { return failure.load(); }
 	std::uint32_t frames() { return frame_count.load(std::memory_order_relaxed); }
 	std::uint32_t swaps() { return swap_count.load(std::memory_order_relaxed); }
@@ -522,10 +547,22 @@ namespace rp_demo::video
 			if(!pending()) request({640, 480, mono, direct, flight, default_refresh_hz});
 		}
 
-		if(const auto next = requested.load())
+		bool has_next = false;
+		Config next{};
+		mutex_enter_blocking(&config_mutex);
+		if(has_requested)
 		{
-			failure.store(apply(unpack(next)) ? nullptr : "Display or CBOR scene initialization failed");
-			requested.store(0);
+			has_next = true;
+			next = requested_config;
+		}
+		mutex_exit(&config_mutex);
+
+		if(has_next)
+		{
+			failure.store(apply(next) ? nullptr : "Display or CBOR scene initialization failed");
+			mutex_enter_blocking(&config_mutex);
+			has_requested = false;
+			mutex_exit(&config_mutex);
 		}
 
 		if(display)

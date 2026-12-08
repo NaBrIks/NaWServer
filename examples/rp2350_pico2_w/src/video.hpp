@@ -8,7 +8,7 @@ namespace rp_demo::video
 {
 	enum Format : unsigned { mono, gray2, rgb121, rgb332, gray8, rgb565, xrgb8888, format_count };
 	enum Mode : unsigned { partial, direct, full, direct_single, mode_count };
-	enum Scene : unsigned { flight, system, colors, animation, color_range, cube_scene, mountains, neon_clock, scene_count };
+	enum Scene : unsigned { flight, system, colors, animation, color_range, cube_scene, mountains, neon_clock, mountains_gneon, scene_count };
 
 	struct Config
 	{

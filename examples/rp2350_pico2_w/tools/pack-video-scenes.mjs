@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 const [library, output] = process.argv.slice(2);
 const {encodeScreen} = await import(pathToFileURL(resolve(library, 'packages/screen-codec/index.js')));
 let text = '#pragma once\n#include <cstdint>\nnamespace rp_demo::scenes::packets {\n';
-for (const name of ['flight', 'system', 'colors', 'animation', 'color_range', 'cube', 'mountains', 'neon']) {
+for (const name of ['flight', 'system', 'colors', 'animation', 'color_range', 'cube', 'mountains', 'neon', 'mountains_gneon']) {
   const source = new URL('../scenes/' + name + '.json', import.meta.url);
   const bytes = encodeScreen(JSON.parse(await readFile(source, 'utf8')), name);
   text += 'inline constexpr std::uint8_t ' + name + '[] = {' + bytes.join(',') + '};\n';

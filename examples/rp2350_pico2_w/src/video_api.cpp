@@ -3,6 +3,7 @@
 #include "video_cube.hpp"
 #include "video_clock.hpp"
 #include "video_terrain.hpp"
+#include "video_terrain_gneon.hpp"
 #include "video_neon.hpp"
 #include "demo_cbor.hpp"
 #include "pico/time.h"
@@ -33,7 +34,7 @@ namespace rp_demo::video
 		const auto c = active();
 		const auto heap = heap_memory();
 		const auto clock_style = neon::style();
-		writer.map(45);
+		writer.map(48);
 		writer.put("neon_updates", neon::updates());
 		writer.put("neon_color", clock_style.color);
 		writer.put("neon_flame", clock_style.flame);
@@ -42,6 +43,9 @@ namespace rp_demo::video
 		writer.put("allow_crop", c.allow_crop);
 		writer.put("scene_width_limit", scene_width_limit);
 		writer.put("scene_height_limit", scene_height_limit);
+		writer.put("terrain_gneon_min_clearance", terrain_gneon::minimum_clearance());
+		writer.put("terrain_gneon_frames", terrain_gneon::frames());
+		writer.put("terrain_gneon_fps_x10", terrain_gneon::fps_tenths());
 		writer.put("terrain_min_clearance", terrain::minimum_clearance());
 		writer.put("terrain_frames", terrain::frames());
 		writer.put("terrain_fps_x10", terrain::fps_tenths());
@@ -76,7 +80,7 @@ namespace rp_demo::video
 
 	SendResult status(Response &response)
 	{
-		std::uint8_t bytes[768];
+		std::uint8_t bytes[896];
 		CborWriter writer(bytes, sizeof bytes);
 		writeStatus(writer);
 		return response.send(200, "application/cbor", writer.view());

@@ -2,6 +2,7 @@
 #include "video_scenes.hpp"
 #include "video_cube.hpp"
 #include "video_terrain.hpp"
+#include "video_terrain_gneon.hpp"
 #include "video_neon.hpp"
 #include "pico/cyw43_arch.h"
 #include "lwip/ip4_addr.h"
@@ -431,9 +432,9 @@ namespace rp_demo::scenes
 
 	bool load(video::Config config)
 	{
-		const std::uint8_t *data[]{packets::flight, packets::system, packets::colors, packets::animation, packets::color_range, packets::cube, packets::mountains, packets::neon};
+		const std::uint8_t *data[]{packets::flight, packets::system, packets::colors, packets::animation, packets::color_range, packets::cube, packets::mountains, packets::neon, packets::mountains_gneon};
 		const std::size_t sizes[]{sizeof packets::flight, sizeof packets::system, sizeof packets::colors,
-			sizeof packets::animation, sizeof packets::color_range, sizeof packets::cube, sizeof packets::mountains, sizeof packets::neon};
+			sizeof packets::animation, sizeof packets::color_range, sizeof packets::cube, sizeof packets::mountains, sizeof packets::neon, sizeof packets::mountains_gneon};
 		static_assert(std::size(data) == video::scene_count && std::size(sizes) == video::scene_count);
 		lvgl_cbor::ScreenReply reply;
 		if(!runtime.load(data[config.scene], sizes[config.scene], reply))
@@ -467,6 +468,7 @@ namespace rp_demo::scenes
 		if(config.scene == video::color_range) show_color_range(config);
 		cube::bind(runtime.find("cube"), runtime.find("fps"), config);
 		terrain::bind(runtime.find("terrain"), runtime.find("fps"), runtime.find("cpu"), config);
+		terrain_gneon::bind(runtime.find("terrain_gneon"), runtime.find("fps"), runtime.find("cpu"), config);
 		neon::bind(runtime.find("neon"), runtime.find("neon_status"), config);
 		show_ip(config);
 		show_mode(config);
@@ -493,6 +495,7 @@ namespace rp_demo::scenes
 		radar = plots = meters = nullptr;
 		cube::bind(nullptr, nullptr, {});
 		terrain::bind(nullptr, nullptr, nullptr, {});
+		terrain_gneon::bind(nullptr, nullptr, nullptr, {});
 		neon::bind(nullptr, nullptr, {});
 		if(ip_label) lv_obj_delete(ip_label);
 		ip_label = nullptr;
@@ -503,6 +506,7 @@ namespace rp_demo::scenes
 	{
 		cube::tick();
 		terrain::tick();
+		terrain_gneon::tick();
 		neon::tick();
 		update_ip(lv_tick_get());
 		const auto now = lv_tick_get();

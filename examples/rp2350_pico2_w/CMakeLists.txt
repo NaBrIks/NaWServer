@@ -94,12 +94,12 @@ if(NAWSERVER_DEMO_RP_HDMI_LVGL_PATH)
         COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pack-video-scenes.mjs"
             "${na}" "${CMAKE_CURRENT_BINARY_DIR}/video_packets.hpp"
         DEPENDS tools/pack-video-scenes.mjs scenes/flight.json scenes/system.json scenes/colors.json
-            scenes/animation.json scenes/color_range.json scenes/cube.json scenes/mountains.json scenes/neon.json scenes/magic-spiral.rgb565
+            scenes/animation.json scenes/color_range.json scenes/cube.json scenes/mountains.json scenes/neon.json scenes/mountains_gneon.json scenes/magic-spiral.rgb565
         VERBATIM)
     target_include_directories(nawserver_pico2_w PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${na}/examples/s3_style_lab/main")
     # Optimize the clock shader and heat simulation for speed inside the HDMI demo only.
-    set_source_files_properties(src/video_neon.cpp PROPERTIES COMPILE_OPTIONS -O3)
-    target_sources(nawserver_pico2_w PRIVATE src/video.cpp src/video_api.cpp src/video_clock.cpp src/video_scenes.cpp src/video_cube.cpp src/video_terrain.cpp src/video_neon.cpp
+    set_source_files_properties(src/video_neon.cpp src/video_terrain_gneon.cpp PROPERTIES COMPILE_OPTIONS -O3)
+    target_sources(nawserver_pico2_w PRIVATE src/video.cpp src/video_api.cpp src/video_clock.cpp src/video_scenes.cpp src/video_cube.cpp src/video_terrain.cpp src/video_terrain_gneon.cpp src/video_neon.cpp
         "${CMAKE_CURRENT_BINARY_DIR}/video_packets.hpp")
     target_link_libraries(nawserver_pico2_w PRIVATE rp_showcase_screens hardware_dma pico_lwip_sntp)
     set(NAWSERVER_DEMO_NABOOTLOADER_PATH "" CACHE PATH "NaBootloader checkout")

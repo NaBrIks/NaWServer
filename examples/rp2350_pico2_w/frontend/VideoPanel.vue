@@ -33,6 +33,7 @@ const scenes = [
   {id: 4, label: ['RGB', 'RGB'], art: 'M17 5a11 11 0 1 1 0 22 11 11 0 0 1 0-22m0 0v11l10 5m-10-5-9 6'},
   {id: 5, label: ['3D', '3D'], art: 'M32 3l16 7v14l-16 6-16-6V10zM16 10l16 7 16-7m-16 7v13'},
   {id: 6, label: ['Горы', 'Mountains'], art: 'M3 27l16-22 8 12L37 4l24 23zM14 12l5 3 4-4m10-1 4 5 5-4'},
+  {id: 8, label: ['Горы GNeon', 'Mountains GNeon'], art: 'M2 27l13-19 7 10 10-15 11 14 5-6 14 16zM10 15l5 3 4-4m9-3 4 5 5-4M4 27h56'},
   {id: clockScene, label: ['Часы', 'Clock'], art: 'M32 3a13 13 0 1 1 0 26 13 13 0 0 1 0-26zM32 7v2m0 14v2m-9-9h2m14 0h2M32 11v5l5 3'},
   {id: 2, label: ['Таблица', 'Test card'], art: 'M4 4h56v24H4zM4 16h56M18 4v24M46 4v24M32 7a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'}
 ] as const;

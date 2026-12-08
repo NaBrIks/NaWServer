@@ -1,0 +1,9 @@
+{
+  "format":"lvgl-screen-draft-1","id":"mountains_gneon","name":"Mountain flight GNeon","size":{"width":640,"height":480},"theme":"none",
+  "root":{"id":"root","type":"obj","flags":{"SCROLLABLE":false},"style":{"bg_color":"#000000","bg_opa":255,"border_width":0,"pad_all":0},"children":[
+    {"id":"fps","type":"label","props":{"text":"--.- FPS"},"style":{"align":"LV_ALIGN_TOP_LEFT","x":4,"y":2,"text_color":"#ffffff"}},
+    {"id":"cpu","type":"label","props":{"text":"CPU --%"},"style":{"text_color":"#ffffff"}},
+    {"id":"terrain_gneon","type":"obj","flags":{"SCROLLABLE":false},"style":{"pad_all":0,"border_width":0,"radius":0,"bg_opa":255,"bg_color":"#000000"}},
+    {"id":"video_mode","type":"label","props":{"text":""},"style":{"align":"LV_ALIGN_BOTTOM_MID","y":-2,"text_color":"#ffffff"}}
+  ]}
+}
