@@ -137,6 +137,8 @@ namespace NaWServer
 		[[nodiscard]] WebSocketSendResult send(const char *message);
 		[[nodiscard]] WebSocketSendResult send_binary(const uint8_t *message, size_t len);
 		[[nodiscard]] WebSocketSendResult send_binary(const uint8_t *message, size_t len, WritePolicy policy);
+		// Store a weak token for bounded output driven outside a receive callback.
+		std::weak_ptr<WebSocketSession> outputSession() const { return session_; }
 		// Borrowed for backend receive state only; valid during the callback.
 		WebSocketSession &transportSession() const
 		{
