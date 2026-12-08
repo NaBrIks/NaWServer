@@ -26,6 +26,32 @@ The executable is `nawserver_compact_rp`.
 Status uses SSE by default. Set `NAWSERVER_DEMO_STATUS_WS=ON` for the alternate
 WebSocket profile; the unselected protocol is excluded from the library build.
 
+### Optional Compact HDMI
+
+Set `NAWSERVER_DEMO_RP_LVGL_PATH` to an existing LVGL source tree to enable
+the display on a Pico DVI Sock. Use `MinSizeRel` to reproduce the measurements
+below. `NAWSERVER_DEMO_HDMI_SCALE=2` is the default and renders a 320×80 LVGL
+area and duplicates each pixel into a 2×2 block for the 640×160 picture. Set the scale to `1` for native
+640×160 rendering. Both modes keep 640×480 scanout. This profile runs the
+system and HSTX at 125 MHz and allocates a 24 KiB LVGL heap.
+
+| Profile · 2026-12-08 | Flash `.bin`, B | Static RAM `.data` + `.bss`, B | Mapped newlib heap span, B |
+| --- | ---: | ---: | ---: |
+| Display disabled | 519,044 | 276,272 | 247,724 |
+| HDMI, scale `2` | 823,628 | 369,816 | 154,180 |
+| HDMI, scale `1` | 823,604 | 429,016 | 94,980 |
+
+Pico SDK 2.3.1, Arm GNU 14.2, default Compact SSE and memory pools. The
+linker map counts the statically reserved heaps in `.bss`. The newlib heap
+span is an address range. Its available memory changes as the program runs.
+The OTA-image checker accepted all three variants. HDMI runtime measurements
+for Compact require installing the Compact image on a bench board.
+
+[Build settings](../../../docs/readme_build_flags_profiles.md#pico-profile-settings) ·
+[Raspberry Pi scanout license](LICENSE.pico-examples.txt)
+
+### Core memory settings
+
 RP memory pools are independently configurable at CMake configure time. Defaults
 preserve the previously tested profile; reduced values need workload acceptance.
 

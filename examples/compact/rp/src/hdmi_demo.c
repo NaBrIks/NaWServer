@@ -1,29 +1,20 @@
-#include <assert.h>
-#include "pico/stdlib.h"
+// SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2024 Raspberry Pi (Trading) Ltd.
+//
+// Adapted from Raspberry Pi's dvi_out_hstx_encoder example:
+// https://github.com/raspberrypi/pico-examples/tree/0d62f75bafc2c8120d3276c3343d1a9195e909e9/hstx/dvi_out_hstx_encoder
+// See LICENSE.pico-examples.txt in the Compact Pico example directory.
 
-// Generate DVI output using the command expander and TMDS encoder in HSTX.
+#include <assert.h>
+#include <string.h>
 
-// This example requires an external digital video connector connected to
-// GPIOs 12 through 19 (the HSTX-capable GPIOs) with appropriate
-// current-limiting resistors, e.g. 270 ohms. The pinout used in this example
-// matches the Pico DVI Sock board, which can be soldered onto a Pico 2:
-// https://github.com/Wren6991/Pico-DVI-Sock
-
+#include "pico/stdlib.h"
 #include "hardware/dma.h"
 #include "hardware/gpio.h"
 #include "hardware/irq.h"
-#include <string.h>
 #include "hardware/structs/hstx_ctrl.h"
 #include "hardware/structs/hstx_fifo.h"
-
-
-
-
 #include "lvgl.h"
-#ifndef NAWSERVER_DEMO_HDMI_SCALE
-#define NAWSERVER_DEMO_HDMI_SCALE 1
-#endif
 enum { video_width = 640, demo_height = 160, line_commands = 9,
        draw_width = video_width / NAWSERVER_DEMO_HDMI_SCALE,
        draw_height = demo_height / NAWSERVER_DEMO_HDMI_SCALE };
@@ -47,12 +38,18 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels)
     lv_display_flush_ready(display);
 }
 static uint32_t tick_ms(void) { return to_ms_since_boot(get_absolute_time()); }
-static void make_demo(void) {
+static bool make_demo(void)
+{
     const uint8_t colors[] = {255, 252, 31, 28, 227, 224, 3, 0};
     for (unsigned x = 0; x < 640; ++x) color_bars.pixels[x] = colors[x / 80];
     lv_init();
     lv_tick_set_cb(tick_ms);
     lv_display_t *display = lv_display_create(draw_width, draw_height);
+    if(!display)
+    {
+        lv_deinit();
+        return false;
+    }
     lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
     lv_display_set_buffers(display, draw_buf, NULL, sizeof draw_buf, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(display, flush);
@@ -71,6 +68,7 @@ static void make_demo(void) {
     lv_obj_align(status, LV_ALIGN_CENTER, 0, 48 / NAWSERVER_DEMO_HDMI_SCALE);
     lv_bar_set_value(bar, 65, LV_ANIM_OFF);
     lv_refr_now(display);
+    return true;
 }
 
 
@@ -172,21 +170,26 @@ static void frame_complete(void) {
     ++hdmi_frames;
 }
 
-void compact_hdmi_start(void) {
+bool compact_hdmi_start(void)
+{
     const int pixel_channel = dma_claim_unused_channel(false);
-    if (pixel_channel < 0) return;
+    if(pixel_channel < 0) return false;
+
     const int list_channel = dma_claim_unused_channel(false);
-    if (list_channel < 0) {
+    if(list_channel < 0)
+    {
         dma_channel_unclaim(pixel_channel);
-        return;
+        return false;
     }
+
     rewind_channel = dma_claim_unused_channel(false);
-    if (rewind_channel < 0) {
+    if(rewind_channel < 0 || !make_demo())
+    {
+        if(rewind_channel >= 0) dma_channel_unclaim(rewind_channel);
         dma_channel_unclaim(list_channel);
         dma_channel_unclaim(pixel_channel);
-        return;
+        return false;
     }
-    make_demo();
     // Configure HSTX's TMDS encoder for RGB332
     hstx_ctrl_hw->expand_tmds =
         2  << HSTX_CTRL_EXPAND_TMDS_L2_NBITS_LSB |
@@ -214,7 +217,7 @@ void compact_hdmi_start(void) {
         2u << HSTX_CTRL_CSR_SHIFT_LSB |
         HSTX_CTRL_CSR_EN_BITS;
 
-    // Note we are leaving the HSTX clock at the SDK default of 125 MHz; since
+    // The Compact HDMI build sets the HSTX source clock to 125 MHz; since
     // we shift out two bits per HSTX clock cycle, this gives us an output of
     // 250 Mbps, which is very close to the bit clock for 480p 60Hz (252 MHz).
     // If we want the exact rate then we'll have to reconfigure PLLs.
@@ -303,6 +306,10 @@ void compact_hdmi_start(void) {
     dma_channel_set_irq1_enabled(rewind_channel, true);
     irq_set_enabled(DMA_IRQ_1, true);
     dma_channel_start(list_channel);
+    return true;
 }
 
-uint32_t compact_hdmi_frames(void) { return hdmi_frames; }
+uint32_t compact_hdmi_frames(void)
+{
+    return hdmi_frames;
+}

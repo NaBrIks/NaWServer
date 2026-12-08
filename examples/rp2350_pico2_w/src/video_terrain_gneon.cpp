@@ -7,11 +7,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <limits>
 
 namespace rp_demo::terrain_gneon
 {
@@ -375,9 +375,10 @@ namespace rp_demo::terrain_gneon
 			video::FrameMeter meter{};
 			SkyFrame sky{};
 
-			std::uint32_t frame_count = 0;
-			unsigned last_fps_tenths = 0;
-			unsigned min_clearance = 0;
+			// The video task publishes these counters to the HTTP task.
+			std::atomic<std::uint32_t> frame_count{0};
+			std::atomic<unsigned> last_fps_tenths{0};
+			std::atomic<unsigned> min_clearance{0};
 
 			std::uint32_t anim_start_ms = 0;
 			std::uint32_t last_draw_ms = 0;
@@ -1230,9 +1231,10 @@ namespace rp_demo::terrain_gneon
 
 			const float diff = kCamY - max_h;
 			const unsigned c_units = diff > 0.01f ? static_cast<unsigned>(diff * 100.0f + 0.5f) : 1u;
-			if(g.min_clearance == 0u || c_units < g.min_clearance)
+			const unsigned previous = g.min_clearance.load(std::memory_order_relaxed);
+			if(previous == 0u || c_units < previous)
 			{
-				g.min_clearance = c_units;
+				g.min_clearance.store(c_units, std::memory_order_relaxed);
 			}
 		}
 
@@ -2110,9 +2112,9 @@ namespace rp_demo::terrain_gneon
 			g.view = nullptr;
 			g.fps_label = nullptr;
 			g.cpu_label = nullptr;
-			g.min_clearance = 0;
-			g.frame_count = 0;
-			g.last_fps_tenths = 0;
+			g.min_clearance.store(0, std::memory_order_relaxed);
+			g.frame_count.store(0, std::memory_order_relaxed);
+			g.last_fps_tenths.store(0, std::memory_order_relaxed);
 			g.tri_count = 0;
 			g.touched_viewport = false;
 			g.last_fps_text[0] = '\0';
@@ -2153,9 +2155,9 @@ namespace rp_demo::terrain_gneon
 
 		const std::uint32_t now = lv_tick_get();
 		g.meter.reset(now);
-		g.frame_count = 0;
-		g.last_fps_tenths = 0;
-		g.min_clearance = std::numeric_limits<unsigned>::max();
+		g.frame_count.store(0, std::memory_order_relaxed);
+		g.last_fps_tenths.store(0, std::memory_order_relaxed);
+		g.min_clearance.store(0, std::memory_order_relaxed);
 		g.touched_viewport = false;
 		g.anim_start_ms = now;
 		g.last_draw_ms = now;
@@ -2178,9 +2180,9 @@ namespace rp_demo::terrain_gneon
 
 		const std::uint32_t now = lv_tick_get();
 		unsigned tenths = 0;
-		if(g.meter.sample(now, g.frame_count, tenths))
+		if(g.meter.sample(now, g.frame_count.load(std::memory_order_relaxed), tenths))
 		{
-			g.last_fps_tenths = tenths;
+			g.last_fps_tenths.store(tenths, std::memory_order_relaxed);
 			update_fps_label(tenths);
 		}
 
@@ -2260,7 +2262,7 @@ namespace rp_demo::terrain_gneon
 			g.last_end_ms = lv_tick_get();
 			if(g.touched_viewport)
 			{
-				++g.frame_count;
+				g.frame_count.fetch_add(1, std::memory_order_relaxed);
 				g.touched_viewport = false;
 			}
 		}
@@ -2268,17 +2270,17 @@ namespace rp_demo::terrain_gneon
 
 	std::uint32_t frames()
 	{
-		return g.frame_count;
+		return g.frame_count.load(std::memory_order_relaxed);
 	}
 
 	unsigned fps_tenths()
 	{
-		return g.last_fps_tenths;
+		return g.last_fps_tenths.load(std::memory_order_relaxed);
 	}
 
 	unsigned minimum_clearance()
 	{
-		return g.min_clearance;
+		return g.min_clearance.load(std::memory_order_relaxed);
 	}
 
 } // namespace rp_demo::terrain_gneon

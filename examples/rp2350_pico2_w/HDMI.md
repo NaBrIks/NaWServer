@@ -92,7 +92,7 @@ all 520 KiB to video, DMA, FreeRTOS, newlib, and other allocations.
 
 Eight scene buttons open flight instruments and radar, live system metrics,
 a display test chart, a color wheel and gradients, a moving spiral, a 3D cube,
-a mountain flight, and a Nixie clock.
+two mountain flights, and a Nixie clock.
 The [scene descriptions](scenes/) are packed into CBOR at build time and
 loaded by LVGL on the board. The animation asset is
 [Magic Spiral by Edo 555, public domain](https://commons.wikimedia.org/wiki/File:MagicSpiral.gif),
@@ -183,6 +183,8 @@ The near mesh uses staggered vertices and alternating diagonals.
 In the distance, extra vertices converge to the coarse triangle edges
 before being dropped. Fog blends the mesh into a fixed 2D skyline. The
 scene is rasterized into the current LVGL buffers.
+
+**Mountains GNeon** is a separate mountain flight with its own height map, sky and terrain shading. It uses the same HDMI mode controls. The video status API exposes its frame count, FPS in tenths and minimum terrain clearance.
 
 The current Wi-Fi address stays in the upper-right corner across scenes
 and video mode changes. The label updates when the address changes and

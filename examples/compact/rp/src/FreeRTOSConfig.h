@@ -7,7 +7,11 @@ void compact_rp_assert_failed(const char *file, int line);
 #define configUSE_PREEMPTION 1
 #define configUSE_TIME_SLICING 1
 #define configUSE_TICKLESS_IDLE 0
+#ifdef SYS_CLK_KHZ
+#define configCPU_CLOCK_HZ (SYS_CLK_KHZ * 1000UL)
+#else
 #define configCPU_CLOCK_HZ 150000000
+#endif
 #define configTICK_RATE_HZ 1000
 #define configMAX_PRIORITIES 8
 #define configMINIMAL_STACK_SIZE 256
