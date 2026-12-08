@@ -60,13 +60,13 @@ namespace NaWServer::http::wire
 	}
 
 	SendResult ResponseWriter::prepareHead(HttpMethod method, int status, const char *type,
-	    const Header *headers, std::size_t count, std::size_t length, bool keep_alive)
+	    const Header *headers, std::size_t count, std::size_t length, bool keep_alive, bool close_delimited)
 	{
-		return prepareImpl(method, status, type, headers, count, {}, length, keep_alive);
+		return prepareImpl(method, status, type, headers, count, {}, length, keep_alive && !close_delimited, close_delimited);
 	}
 
 	SendResult ResponseWriter::prepareImpl(HttpMethod method, int status, const char *content_type,
-	    const Header *headers, std::size_t count, ByteView body, std::size_t length, bool keep_alive)
+	    const Header *headers, std::size_t count, ByteView body, std::size_t length, bool keep_alive, bool close_delimited)
 	{
 		if(!complete()) return SendResult::AlreadySent;
 
@@ -98,7 +98,7 @@ namespace NaWServer::http::wire
 		if(!appendPrefix("HTTP/1.1 ") || !appendNumber(static_cast<std::size_t>(status)) ||
 		    !appendPrefix(keep_alive ? " Response\r\nConnection: keep-alive\r\n" :
 		    " Response\r\nConnection: close\r\n") ||
-		    (!no_body && (!appendPrefix("Content-Length: ") || !appendNumber(length) || !appendPrefix("\r\n"))) ||
+		    (!no_body && !close_delimited && (!appendPrefix("Content-Length: ") || !appendNumber(length) || !appendPrefix("\r\n"))) ||
 		    !appendPrefix("Content-Type: "))
 		{
 			reset();

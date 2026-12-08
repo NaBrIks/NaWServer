@@ -265,7 +265,7 @@ namespace NaWServer
 	{
 		if(started()) return reject(SendResult::AlreadySent);
 
-		if(!transport_.send_source || (source.size && !source.read) || status < 200 || status > 599 ||
+		if(!transport_.send_source || source.close_delimited || (source.size && !source.read) || status < 200 || status > 599 ||
 		    !type || !*type || !detail::isValidHeaderValue(type) ||
 		    ((status == 204 || status == 304) && source.size) ||
 		    source.size > static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max()))
@@ -288,7 +288,7 @@ namespace NaWServer
 		const auto view = source.view();
 		if(!source || !transport_.send_owned_source || status < 200 || status > 599 ||
 		    !type || !*type || !detail::isValidHeaderValue(type) ||
-		    ((status == 204 || status == 304) && view.size) ||
+		    ((status == 204 || status == 304) && view.size) || (view.close_delimited && (!view.size || !view.read)) ||
 		    view.size > static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max()))
 			return reject(SendResult::InvalidArgument);
 		std::array<Header, max_headers> outgoing{};

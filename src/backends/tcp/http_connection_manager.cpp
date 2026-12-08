@@ -516,7 +516,9 @@ namespace NaWServer::tcp::detail
 			    NaWServer::detail::asciiEqualIgnoreCase(headers[index].name, "Connection") && hasClose(headers[index].value))
 				job.persistent = false;
 		http::wire::ResponseWriter writer;
-		const auto result = writer.prepareHead(job.method, status, type, headers, count, source.view().size, job.persistent);
+		const auto view = source.view();
+		if(view.close_delimited) job.persistent = false;
+		const auto result = writer.prepareHead(job.method, status, type, headers, count, view.size, job.persistent, view.close_delimited);
 		if(result != SendResult::Ok) return result;
 		std::size_t used = 0;
 		while(!writer.complete())
@@ -792,8 +794,14 @@ namespace NaWServer::tcp::detail
 						// writer/Drop owner from recycling bytes while the source reads.
 						auto lease = transport_.acquireWrite(handle, offered);
 						if(!lease) return false;
-						const auto read = source.read(source.context, job.source_offset, lease.data(), lease.capacity());
-						if(read.status != BodyReadStatus::Data || !read.size || read.size > lease.capacity() ||
+						const auto capacity = std::min(offered, lease.capacity());
+						const auto read = source.read(source.context, job.source_offset, lease.data(), capacity);
+						if(source.close_delimited && read.status == BodyReadStatus::End && !read.size)
+						{
+							lease.reset(); job.source.reset();
+							return true;
+						}
+						if(read.status != BodyReadStatus::Data || !read.size || read.size > capacity ||
 						    !lease.commit(read.size))
 						{
 							lease.reset(); job.abort = true; (void)closeJob(job, now); return true;
@@ -804,6 +812,11 @@ namespace NaWServer::tcp::detail
 					job.output_body = (job.reserved ? reserved_responses_ : responses_).acquire(offered);
 					if(!job.output_body) { job.abort = true; (void)closeJob(job, now); return true; }
 					const auto read = source.read(source.context, job.source_offset, job.output_body.data(), offered);
+					if(source.close_delimited && read.status == BodyReadStatus::End && !read.size)
+					{
+						job.output_body.reset(); job.source.reset();
+						return true;
+					}
 					if(read.status != BodyReadStatus::Data || !read.size || read.size > offered)
 					{ job.abort = true; (void)closeJob(job, now); return true; }
 					job.source_chunk_size = read.size; job.source_chunk_offset = 0;

@@ -37,7 +37,7 @@ namespace NaWServer::http::wire
 		void nextSpan();
 		void selectHeader();
 		SendResult prepareImpl(HttpMethod method, int status, const char *type,
-		    const Header *headers, std::size_t count, ByteView body, std::size_t length, bool keep_alive);
+		    const Header *headers, std::size_t count, ByteView body, std::size_t length, bool keep_alive, bool close_delimited = false);
 
 	public:
 		ResponseWriter() = default;
@@ -53,7 +53,7 @@ namespace NaWServer::http::wire
 		    const Header *headers, std::size_t count, ByteView body, bool keep_alive = false);
 		// Framing only, for a body supplied incrementally by the owner.
 		SendResult prepareHead(HttpMethod method, int status, const char *type,
-		    const Header *headers, std::size_t count, std::size_t length, bool keep_alive = false);
+		    const Header *headers, std::size_t count, std::size_t length, bool keep_alive = false, bool close_delimited = false);
 		ByteView current() const;
 		bool advance(std::size_t bytes);
 		bool complete() const;

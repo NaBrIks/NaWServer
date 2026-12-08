@@ -71,8 +71,9 @@ namespace
 		std::string output() { std::lock_guard<std::mutex> lock(mutex_); return output_; }
 	};
 }
-int main()
+int main(int argc,char **)
 {
+	const bool close_delimited=argc>1;
 	SlowNative native;
 	TcpOptions options; options.port = 0; options.http_memory.enabled = true;
 	options.no_progress_timeout_ms = 30; options.wait_ceiling_ms = 1; options.close_timeout_ms = 1;
@@ -81,16 +82,21 @@ int main()
 	options.transmission.maximum_bytes = 64; options.transmission.reserved_important_blocks = 0;
 	options.transmission.step_bytes = 1; options.transmission.stall_timeout_ms = 500;
 	TcpHttpBackend backend(native, options);
-	std::atomic<unsigned> released{0};
+	struct SourceProbe { bool close_delimited; std::atomic<unsigned> released{0}; } probe{close_delimited};
 	auto endpoint = [&](Response &response)
 	{
-		return response.sendOwnedSource(200, "application/octet-stream", {{&released, 256,
-			[](void *, std::size_t offset, std::uint8_t *bytes, std::size_t capacity)
+		return response.sendOwnedSource(200, "application/octet-stream", {{&probe, 256,
+			[](void *context, std::size_t offset, std::uint8_t *bytes, std::size_t capacity)
 			{
+				if(static_cast<SourceProbe *>(context)->close_delimited)
+				{
+					if(offset==117) return BodyReadResult{BodyReadStatus::End,0};
+					capacity=std::min(capacity,117-offset);
+				}
 				for(std::size_t index = 0; index < capacity; ++index)
 					bytes[index] = static_cast<std::uint8_t>((offset + index) % 251);
 				return BodyReadResult{BodyReadStatus::Data, capacity};
-			}}, [](void *context) { ++*static_cast<std::atomic<unsigned> *>(context); }});
+			},close_delimited}, [](void *context) { ++static_cast<SourceProbe *>(context)->released; }});
 	};
 	Route route("/file", HttpMethod::Get, EndpointRef(endpoint)); HandlerBase *handlers[]{&route};
 	HttpLimits limits; limits.exchange_timeout_ms = 10000;
@@ -100,11 +106,15 @@ int main()
 	{
 		CHECK(Clock::now() < deadline); std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
-	CHECK(server.end() == HttpError::Ok && released == 1);
+	CHECK(server.end() == HttpError::Ok && probe.released == 1);
 	const auto wire = native.output(); const auto split = wire.find("\r\n\r\n");
-	CHECK(split != wire.npos && wire.find("Content-Length: 256") != wire.npos);
-	CHECK(wire.size() - split - 4 == 256);
-	for(std::size_t index = 0; index < 256; ++index)
+	const std::size_t expected=close_delimited ? 117 : 256;
+	CHECK(split != wire.npos);
+	if(close_delimited)
+		CHECK(wire.find("Content-Length:") == wire.npos && wire.find("Connection: close") != wire.npos);
+	else CHECK(wire.find("Content-Length: 256") != wire.npos);
+	CHECK(wire.size() - split - 4 == expected);
+	for(std::size_t index = 0; index < expected; ++index)
 		CHECK(static_cast<unsigned char>(wire[split + 4 + index]) == index % 251);
 	std::puts("SOURCE_PROGRESS_PASS slow-native-progress prevents false producer timeout");
 }

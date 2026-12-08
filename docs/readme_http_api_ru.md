@@ -170,7 +170,11 @@ return response.redirect("/health");
 | Файл/источник с владением | `sendOwnedSource(OwnedResponseSource)`; короткие шаги между другими запросами |
 | Синхронный производитель | `beginStream`/`write`/`finish`; callback остаётся занятым до возврата |
 
-`OwnedResponseSource` содержит известную длину, callback чтения и `release`;
+`OwnedResponseSource` содержит длину, callback чтения и `release`.
+У managed TCP источника с `ResponseSource::close_delimited = true` длина служит
+верхней границей, `Content-Length` отсутствует, а `BodyReadStatus::End`
+закрывает ответ после отправки ожидающих данных. Для проверки целостности
+потоку переменной длины нужен собственный признак завершения;
 последний закрывает источник при успехе, ошибке или Drop. Это состояние передачи,
 а не отложенный произвольный HTTP endpoint. Для большого файла и отзывчивого API
 используйте owned source; одна TX-задача не превращает долгий `sendSource` в

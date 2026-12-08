@@ -122,6 +122,8 @@ namespace NaWServer
 		void *context = nullptr;
 		std::size_t size = 0;
 		BodyReadResult (*read)(void *, std::size_t, std::uint8_t *, std::size_t) = nullptr;
+		// Managed sendOwnedSource only. size is a ceiling; End closes the response.
+		bool close_delimited = false;
 	};
 	// Explicit ownership for bounded, incremental download execution after the
 	// endpoint returns. release closes the source on success, failure or Drop.
