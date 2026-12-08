@@ -115,14 +115,15 @@ namespace NaWServer
 		};
 	};
 	template <std::size_t N> class TextBuffer;
-	// Borrowed through sendSource(). A reader fills the supplied destination and
-	// returns Data with 1..capacity bytes; premature End/error aborts the response.
+	// A reader fills the supplied destination and returns Data with 1..capacity bytes.
+	// A fixed-length source must supply exactly size bytes.
 	struct ResponseSource
 	{
 		void *context = nullptr;
 		std::size_t size = 0;
 		BodyReadResult (*read)(void *, std::size_t, std::uint8_t *, std::size_t) = nullptr;
-		// Managed sendOwnedSource only. size is a ceiling; End closes the response.
+		// Managed sendOwnedSource only. End with zero bytes or a reached size ceiling
+		// ends production. Queued bytes drain before closing the connection.
 		bool close_delimited = false;
 	};
 	// Explicit ownership for bounded, incremental download execution after the

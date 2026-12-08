@@ -511,14 +511,15 @@ namespace NaWServer::tcp::detail
 	{
 		auto &job = *static_cast<Job *>(context);
 		if(job.output_head_size) return SendResult::AlreadySent;
+		const auto view = source.view();
+		bool persistent = job.persistent && !view.close_delimited;
 		for(std::size_t index = 0; index < count; ++index)
 			if(headers[index].name && headers[index].value &&
 			    NaWServer::detail::asciiEqualIgnoreCase(headers[index].name, "Connection") && hasClose(headers[index].value))
-				job.persistent = false;
+				persistent = false;
 		http::wire::ResponseWriter writer;
-		const auto view = source.view();
-		if(view.close_delimited) job.persistent = false;
-		const auto result = writer.prepareHead(job.method, status, type, headers, count, view.size, job.persistent, view.close_delimited);
+		const auto result = writer.prepareHead(job.method, status, type, headers, count, view.size, persistent,
+		    view.close_delimited);
 		if(result != SendResult::Ok) return result;
 		std::size_t used = 0;
 		while(!writer.complete())
@@ -530,6 +531,7 @@ namespace NaWServer::tcp::detail
 			if(!writer.advance(part.size())) return SendResult::InvalidArgument;
 		}
 		job.output_head_size = used;
+		job.persistent = persistent;
 		job.source_offset = job.source_chunk_size = job.source_chunk_offset = 0;
 		if(job.method != HttpMethod::Head) job.source = std::move(source);
 		return SendResult::Ok;
@@ -782,7 +784,9 @@ namespace NaWServer::tcp::detail
 				const auto source = job.source.view();
 				if(job.source_offset == source.size)
 				{
-					job.source.reset(); job.output_body.reset();
+					// The ceiling is reached without another (zero-capacity) read.
+					job.source.reset();
+					job.output_body.reset();
 				}
 				else if(!job.source_chunk_size)
 				{
@@ -798,7 +802,8 @@ namespace NaWServer::tcp::detail
 						const auto read = source.read(source.context, job.source_offset, lease.data(), capacity);
 						if(source.close_delimited && read.status == BodyReadStatus::End && !read.size)
 						{
-							lease.reset(); job.source.reset();
+							lease.reset();
+							job.source.reset();
 							return true;
 						}
 						if(read.status != BodyReadStatus::Data || !read.size || read.size > capacity ||
@@ -814,7 +819,8 @@ namespace NaWServer::tcp::detail
 					const auto read = source.read(source.context, job.source_offset, job.output_body.data(), offered);
 					if(source.close_delimited && read.status == BodyReadStatus::End && !read.size)
 					{
-						job.output_body.reset(); job.source.reset();
+						job.output_body.reset();
+						job.source.reset();
 						return true;
 					}
 					if(read.status != BodyReadStatus::Data || !read.size || read.size > offered)
@@ -846,6 +852,8 @@ namespace NaWServer::tcp::detail
 			    head ? reinterpret_cast<const std::uint8_t *>(job.output_head.get()) : job.payload.data();
 			if(offset == size)
 			{
+				// End (or the size ceiling) only ends production. Native writes of
+				// already queued bytes must finish before idle reuse or graceful close.
 				const auto pressure = transport_.writePressure(handle);
 				if(pressure.failed) { job.abort = true; (void)closeJob(job, now); return true; }
 				if(pressure.jobs) return false;
