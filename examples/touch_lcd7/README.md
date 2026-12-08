@@ -36,9 +36,12 @@ go run tools/pack-assets/main.go
 & (Join-Path $env:USERPROFILE '.platformio/penv/Scripts/pio.exe') run -e s3 -j 8
 ```
 
-Для сети создать ignored `main/wifi_secret.hpp` с `NAWSERVER_DEMO_LCD7_WIFI_SSID` и
-`NAWSERVER_DEMO_LCD7_WIFI_PASSWORD`. Значения — строки C++; образец с реальными секретами
-не хранить в Git. Автоматического копирования из первой демки нет.
+NaWFstore читает профили Wi-Fi из NVS. Для первого запуска без сохранённой
+конфигурации можно создать игнорируемый `main/wifi_secret.hpp` с C++-строками
+`NAWSERVER_DEMO_LCD7_WIFI_SSID` и `NAWSERVER_DEMO_LCD7_WIFI_PASSWORD`. С пустым
+набором профилей экран работает офлайн. При активном подключении 20 секунд без
+IP вызывают перезапуск LCD7. Повторные разрывы не продлевают этот срок.
+[Настройка профилей](../../docs/readme_20261116_demo_wifi_nawfstore_ru.md).
 
 После загрузки IP выводится в UART на 115200, веб-панель находится на `/`.
 `GET /api/status` возвращает JSON; `POST /api/display` принимает точную строку

@@ -18,12 +18,11 @@ go run ./tools/pack-assets/main.go
 & "$env:USERPROFILE/.platformio/penv/Scripts/pio.exe" run -e c6 -j 8
 ```
 
-ESP-IDF 5.5.6 / PlatformIO Espressif32 8.0.0, общий TCP-движок. Для Wi-Fi скопировать
-`main/wifi_secret.example.hpp` в игнорируемый `main/wifi_secret.hpp`.
-При первоначальной подготовке локально использована та же сеть, что у C3;
-секреты в исходники и отчёты не включаются. Без credentials тест LCD работает,
-но сетевое подключение не запускается. Обычная инициализация NVS; настройки
-Wi-Fi из локального файла применяются через `WIFI_STORAGE_RAM`.
+Профиль использует ESP-IDF 5.5.6, PlatformIO Espressif32 8.0.0, C++20 и общий TCP.
+NaWFstore читает сохранённые профили из NVS. Для первого запуска без записи
+профилей можно скопировать `main/wifi_secret.example.hpp` в игнорируемый
+`main/wifi_secret.hpp` и заполнить его локально. При пустом наборе LCD работает
+офлайн. [Настройка профилей](../../docs/readme_20261116_demo_wifi_nawfstore_ru.md).
 
 Перед прошивкой заново определить порт и убедиться в ESP32-C6 и ожидаемом MAC.
 На 20.10.2026 проверен COM13, ESP32-C6FH4 rev 0.1, BASE MAC DEVICE-MAC.

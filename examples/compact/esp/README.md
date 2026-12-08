@@ -65,10 +65,9 @@ a historical baseline without separate authorization.
 
 Run from the NaWServer repository root with the already installed ESP-IDF 5.5.6
 PlatformIO environment, matching GCC14.2 toolchains, CMake, Ninja, Node.js
-asset packer and SDK Python packages. The script does not install dependencies.
-It selects the installed SDK Python interpreter explicitly; its dependency check
-was already satisfied by this pinned PlatformIO environment (which does not keep
-Espressif's external constraints file).
+asset packer and SDK Python packages. The script selects the installed SDK Python
+interpreter. ESP-IDF Component Manager resolves the pinned NaWFstore revision from
+the demo's manifest.
 
 ```powershell
 ./examples/compact/esp/Build.ps1 -Target esp32c3 -WifiHeader path/to/wifi_secret.hpp
@@ -86,10 +85,12 @@ disabled runtime-statistics setting on. Confirm the generated configuration has
 `CONFIG_FREERTOS_RUN_TIME_STATS_USING_ESP_TIMER=y` and
 `CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U64=y` before using CPU results.
 
-Build requires a Wi-Fi header on first use. The supplied header is copied into ignored `.private/wifi_secret.hpp` and defines
-`NAWSERVER_DEMO_WIFI_SSID` and `NAWSERVER_DEMO_WIFI_PASSWORD`. Subsequent builds
-reuse that local header. A missing source or private header stops before configuration. Other boards are compile targets; a successful build is
-not evidence of hardware OTA support on an attached device.
+NaWFstore reads saved Wi-Fi profiles from NVS. The optional `-WifiHeader` copies a
+header into ignored `.private/wifi_secret.hpp` for reuse across builds. Define
+`NAWSERVER_DEMO_WIFI_SSID` and `NAWSERVER_DEMO_WIFI_PASSWORD` in it to supply a
+network when NVS has no saved profile record. A saved empty profile list keeps
+the demo offline. [Profile setup](../../../docs/readme_20261116_demo_wifi_nawfstore_ru.md).
+Hardware OTA support requires a separate device check.
 
 Outputs are under `.build/<target>-sse/`. Use `-StatusProtocol ws` for the comparison
 build in a separate `-ws` directory. Use `-Version 0.1.1-compact` for a distinguishable

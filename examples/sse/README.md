@@ -1,9 +1,10 @@
 # Library SSE example (ESP32-C3)
 
 Uses `sse.h` / `NaWServer::sse::EventSource` from the component source list.
-No tools runtime dependency or implementation copy. The application owns Wi-Fi/NVS
-and explicit SSE startup. Optional ignored wifi_secret.hpp is searched in this main
-directory and examples/minimal/main; compilation does not require credentials.
+The application owns explicit SSE startup. NaWFstore loads Wi-Fi profiles from
+NVS. While NVS has no saved profile record, the demo can use an optional ignored
+`wifi_secret.hpp` in this `main` directory or `examples/minimal/main`. Compilation
+works without the header. [Profile setup](../../docs/readme_20261116_demo_wifi_nawfstore_ru.md).
 
 ```powershell
 pio run -d examples/sse -e c3
