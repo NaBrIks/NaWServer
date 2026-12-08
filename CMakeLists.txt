@@ -110,7 +110,6 @@ endif()
 list(REMOVE_DUPLICATES nawserver_sources)
 set(nawserver_private_requires freertos lwip esp_timer esp_hw_support)
 if(CONFIG_NAWSERVER_API_KEYS)
-    list(APPEND nawserver_private_requires nvs_flash)
     nawserver_collect_sources(nawserver_key_sources API_KEYS)
     list(APPEND nawserver_sources ${nawserver_key_sources} src/api_keys/idf.cpp)
 endif()
@@ -120,10 +119,18 @@ idf_component_register(
     PRIV_INCLUDE_DIRS src
     PRIV_REQUIRES ${nawserver_private_requires}
 )
-if(CONFIG_NAWSERVER_TLS_SERVER OR CONFIG_NAWSERVER_TLS_CLIENT)
-    # IDF expands component requirements before loading sdkconfig. A minimal
-    # image must include mbedtls explicitly when it opts into either TLS role.
+# IDF expands component requirements before loading sdkconfig. After that
+# pass, use the resolved component graph for config-dependent requirements.
+if(CONFIG_NAWSERVER_API_KEYS OR CONFIG_NAWSERVER_TLS_SERVER OR CONFIG_NAWSERVER_TLS_CLIENT)
     idf_build_get_property(nawserver_build_components BUILD_COMPONENTS)
+endif()
+if(CONFIG_NAWSERVER_API_KEYS)
+    if(NOT nvs_flash IN_LIST nawserver_build_components)
+        message(FATAL_ERROR "NaWServer API keys need the ESP-IDF nvs_flash component in the build")
+    endif()
+    idf_component_optional_requires(PRIVATE nvs_flash)
+endif()
+if(CONFIG_NAWSERVER_TLS_SERVER OR CONFIG_NAWSERVER_TLS_CLIENT)
     if(NOT mbedtls IN_LIST nawserver_build_components)
         message(FATAL_ERROR "NaWServer TLS needs the ESP-IDF mbedtls component in the build")
     endif()

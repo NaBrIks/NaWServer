@@ -30,8 +30,9 @@ preserve separate build/config directories. There is no HTTPD backend selector
 or HTTPD handshake dependency. Compile-check uses `IdfTransport`, `TcpHttpBackend`,
 `HttpServer` and `sse::TcpAdapter`; IDF supplies BSD/lwIP sockets and FreeRTOS.
 The component's direct platform requirements are `freertos`, `lwip`, `esp_timer`,
-and `esp_hw_support`. Optional API keys add `nvs_flash`. For HTTPS and outgoing
-WSS see the independent `CONFIG_NAWSERVER_TLS_SERVER` and
+and `esp_hw_support`. When API keys are enabled, a minimal firmware must include
+`nvs_flash` in its component graph. NaWServer links it privately for that feature.
+For HTTPS and outgoing WSS see the independent `CONFIG_NAWSERVER_TLS_SERVER` and
 `CONFIG_NAWSERVER_TLS_CLIENT` options in the [build settings reference](readme_build_flags.md).
 Both use ESP-IDF's Mbed TLS component with the appropriate role enabled.
 

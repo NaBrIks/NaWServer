@@ -82,7 +82,9 @@ cmake -S host -B local/build-mcp -DNAWSERVER_MCP=ON -DNAWSERVER_JSON_BOUNDED=ON
 | `NAWSERVER_AUTHORIZATION_MAX_BYTES` | 512 | Стековый буфер лимит + 1 Б в обработчиках, копирующих `Authorization`. Настройте под используемую схему. |
 | `NAWSERVER_HEADER_REPLY_MAX_BYTES` | 512 | Лимит раннего ответа на стадии заголовков. Сам по себе память не выделяет; слишком длинный ответ отклоняется. |
 
-Жизненный цикл и параметры рантайма описаны в [ключах API](readme_api_keys_ru.md) и [допуске клиентов](readme_admission_ru.md).
+Для минимальной прошивки ESP-IDF с `CONFIG_NAWSERVER_API_KEYS=y` добавьте
+`nvs_flash` в зависимости компонента приложения. Жизненный цикл и параметры
+рантайма описаны в [ключах API](readme_api_keys_ru.md) и [допуске клиентов](readme_admission_ru.md).
 
 ## JSON и MCP
 

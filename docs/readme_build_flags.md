@@ -82,7 +82,9 @@ These are C++ definitions, not default CMake cache options or IDF Kconfig entrie
 | `NAWSERVER_AUTHORIZATION_MAX_BYTES` | 512 | Stack scratch is limit + 1 bytes in handlers that copy `Authorization`. Tune only as needed for the authentication scheme. |
 | `NAWSERVER_HEADER_REPLY_MAX_BYTES` | 512 | Cap for early header-phase reply body; changing it does not allocate a buffer. Oversized replies are rejected. |
 
-See [API keys](readme_api_keys_ru.md) and [admission](readme_admission_ru.md) for lifecycle and runtime policies.
+For a minimal ESP-IDF firmware with `CONFIG_NAWSERVER_API_KEYS=y`, add `nvs_flash`
+to the application component requirements. See [API keys](readme_api_keys_ru.md)
+and [admission](readme_admission_ru.md) for lifecycle and runtime policies.
 
 ## JSON and MCP limits
 
