@@ -341,8 +341,10 @@ namespace
 			unsigned callbacks = 0;
 			auto session = std::make_shared<Session>();
 			Exchange exchange(session);
+			WebSocketOutput output;
 			endpoint.onConnect([&](WebSocketClient *client)
 			{
+				output = client->outputSession();
 				CHECK(exchange.handshake_complete && exchange.attached == client && endpoint.count() == 1);
 				CHECK(connection.transport.capturedSize() == handshake.size());
 				++callbacks;
@@ -370,7 +372,12 @@ namespace
 			reservation.rollback();
 			CHECK(reservation.committed() && endpoint.count() == 1 && session->invalidations == 0);
 			CHECK(endpoint.send("after101").queued == 1 && session->sends == 1);
+			const uint8_t byte = 1;
+			CHECK(output.sendCopy(nullptr, 1, true) == WebSocketSendResult::InvalidArgument);
+			CHECK(output.sendCopy(&byte, endpoint.limits().max_message_size + 1, true) == WebSocketSendResult::TooLarge);
+			CHECK(output.sendCopy(&byte, 1, true) == WebSocketSendResult::Queued);
 			exchange.disconnect();
+			CHECK(output.sendCopy(&byte, 1, true) == WebSocketSendResult::Closed);
 			CHECK(endpoint.count() == 0 && session->invalidations == 1 && !session->alive);
 			connection.close();
 		}

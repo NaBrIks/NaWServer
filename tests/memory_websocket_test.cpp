@@ -50,8 +50,10 @@ int main()
 	HandlerStaticUriText http_route("/http", "alive");
 	HandlerBase *const routes[]{&websocket, &http_route};
 	HttpServer server(backend, routes);
-	websocket.onConnect([](WebSocketClient *client)
+	WebSocketOutput active;
+	websocket.onConnect([&active](WebSocketClient *client)
 	{
+		active = client->outputSession();
 		for(unsigned index = 0; index < 4; ++index)
 			connect_queue_result = client->send_binary(reinterpret_cast<const uint8_t *>("q"), 1);
 		connect_overflow_result = client->send_binary(reinterpret_cast<const uint8_t *>("q"), 1);
@@ -108,11 +110,13 @@ int main()
 	CHECK(http_response.status == 200 && websocket.count() == 2);
 	CHECK(backend.close(second));
 	CHECK(!backend.close(second) && websocket.count() == 1);
+	const auto before_stop = active;
 	CHECK(server.end() == HttpError::Ok && !websocket.count() && !backend.websocketCount());
 	CHECK(backend.receive(third, text, sizeof(text), false) == WebSocketReadStatus::Closed);
 	CHECK(server.begin() == HttpError::Ok);
 	const auto after_restart = backend.connectWebSocket("/ws");
 	CHECK(after_restart && after_restart.generation != third.generation);
+	CHECK(before_stop.sendCopy(text, sizeof(text), false) == WebSocketSendResult::Closed);
 	CHECK(backend.receive(third, text, sizeof(text), false) == WebSocketReadStatus::Closed);
 	CHECK(websocket.count() == 1 && backend.websocketCount() == 1);
 	CHECK(server.end() == HttpError::Ok);

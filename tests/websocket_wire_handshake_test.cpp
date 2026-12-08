@@ -125,10 +125,10 @@ namespace
 
 		for(char last : {'A', 'Q', 'g', 'w'})
 		{
-			std::string nonce(21, 'A');
-			nonce += last;
-			nonce += "==";
-			CHECK(validWebSocketKey(nonce));
+			std::string candidate(21, 'A');
+			candidate += last;
+			candidate += "==";
+			CHECK(validWebSocketKey(candidate));
 		}
 	}
 

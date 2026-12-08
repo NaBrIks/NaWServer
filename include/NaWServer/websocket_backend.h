@@ -3,6 +3,7 @@
 
 #pragma once
 #include <NaWServer/write_buffer.h>
+#include <NaWServer/detail/synchronization.h>
 #include <NaWServer/request_body.h>
 #include <memory>
 
@@ -24,6 +25,12 @@ namespace NaWServer
 	// Queued is acceptance by the backend, not delivery or peer acknowledgement.
 	class WebSocketSession
 	{
+		friend class WebSocketOutput;
+		friend class WebSocketEndpoint;
+		// Serializes retained sends with application disconnect before backend teardown.
+		detail::Mutex output_mutex_;
+		bool output_closed_ = false;
+
 	public:
 		virtual ~WebSocketSession() = default;
 		virtual WebSocketSendResult sendCopy(const uint8_t *data, std::size_t size, bool binary) = 0;

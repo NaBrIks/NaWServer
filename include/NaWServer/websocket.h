@@ -122,6 +122,24 @@ namespace NaWServer
 		}
 
 	};
+	// A copyable send-only handle. Does not keep a connection or its backend alive.
+	class WebSocketOutput
+	{
+		friend class WebSocketClient;
+		std::weak_ptr<WebSocketSession> session_;
+		std::size_t maximum_ = 0;
+
+		WebSocketOutput(const std::shared_ptr<WebSocketSession> &session, std::size_t maximum)
+		  : session_(session), maximum_(maximum)
+		{
+		}
+
+	public:
+		WebSocketOutput() = default;
+		[[nodiscard]] WebSocketSendResult sendCopy(const uint8_t *data, std::size_t size, bool binary,
+		    WritePolicy policy = {}) const;
+	};
+
 	class WebSocketClient
 	{
 		friend class WebSocketEndpoint;
@@ -138,7 +156,10 @@ namespace NaWServer
 		[[nodiscard]] WebSocketSendResult send_binary(const uint8_t *message, size_t len);
 		[[nodiscard]] WebSocketSendResult send_binary(const uint8_t *message, size_t len, WritePolicy policy);
 		// Store a weak token for bounded output driven outside a receive callback.
-		std::weak_ptr<WebSocketSession> outputSession() const { return session_; }
+		WebSocketOutput outputSession() const
+		{
+			return {session_, owner_->limits_.max_message_size};
+		}
 		// Borrowed for backend receive state only; valid during the callback.
 		WebSocketSession &transportSession() const
 		{

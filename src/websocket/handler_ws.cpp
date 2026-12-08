@@ -179,7 +179,11 @@ namespace NaWServer
 		auto *client = static_cast<WebSocketClient *>(context);
 		if(!client) return;
 
-		client->session_->invalidate();
+		{
+			detail::LockGuard<detail::Mutex> lock(client->session_->output_mutex_);
+			client->session_->output_closed_ = true;
+			client->session_->invalidate();
+		}
 		{
 			NaWServer::detail::LockGuard<NaWServer::detail::Mutex> lock(client->owner_->mutex_);
 			client->owner_->sessions_.erase(client);
@@ -248,6 +252,22 @@ namespace NaWServer
 		for(auto *client : sessions_)
 			record(summary, sendCopy(client->session_, limits_, data, size, true));
 		return summary;
+	}
+
+	WebSocketSendResult WebSocketOutput::sendCopy(const uint8_t *data, std::size_t size, bool binary,
+	    WritePolicy policy) const
+	{
+		const auto session = session_.lock();
+		if(!session) return WebSocketSendResult::Closed;
+
+		detail::LockGuard<detail::Mutex> lock(session->output_mutex_);
+		if(session->output_closed_) return WebSocketSendResult::Closed;
+
+		if(!data && size) return WebSocketSendResult::InvalidArgument;
+
+		if(size > maximum_) return WebSocketSendResult::TooLarge;
+
+		return session->sendCopyPolicy(data, size, binary, policy);
 	}
 
 	WebSocketSendResult WebSocketClient::send(const char *data)

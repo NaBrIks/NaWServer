@@ -55,7 +55,7 @@ end/begin. Callback, endpoint и результаты отправки прох�
 Конструкторы связывают зависимости; begin запускает runtime после SDK/network init.
 Handlers и endpoints должны жить до успешного end. Client pointer и принятые bytes
 заимствованы только на время callback. Producer использует endpoint broadcast;
-указатель WebSocketClient за пределами callback сохранять нельзя.
+для отправки одному клиенту сохраните `WebSocketOutput output = client->outputSession()` в callback. Вызов `output.sendCopy(data, size, binary)` проверяет лимит размера, копирует сообщение при постановке в очередь и возвращает `Closed` после отключения, в том числе при повторном старте сервера. Дескриптор хранит слабую ссылку и предел размера. Отключение синхронизировано с отправкой через отдельный mutex сессии. Для однопоточного MemoryHttpBackend вызывайте отправку в потоке владельца.
 
 sendCopy копирует данные до возврата. Queued означает приём адаптером, не доставку.
 По умолчанию WebSocketLimits задаёт 4096 bytes, четыре pending messages и четыре
