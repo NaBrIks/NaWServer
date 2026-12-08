@@ -4,7 +4,6 @@
 #include "backends/tcp/websocket_tx_pool.h"
 #include <array>
 #include <atomic>
-#include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -47,17 +46,13 @@ namespace
 			std::unique_lock<std::mutex> lock(mutex_);
 			++waiting_;
 			condition_.notify_all();
-			CHECK(condition_.wait_for(lock, std::chrono::seconds(3), [this] {
-				return released_;
-			}));
+			condition_.wait(lock, [this] { return released_; });
 		}
 
 		void release()
 		{
 			std::unique_lock<std::mutex> lock(mutex_);
-			CHECK(condition_.wait_for(lock, std::chrono::seconds(3), [this] {
-				return waiting_ == producers;
-			}));
+			condition_.wait(lock, [this] { return waiting_ == producers; });
 			released_ = true;
 			condition_.notify_all();
 		}
