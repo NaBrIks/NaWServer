@@ -12,7 +12,7 @@ experimental candidates/results are retained; they are not the production build.
 
 ## Build / correctness
 
-From the repository root, Windows PowerShell, with existing PlatformIO:
+Run these commands from the repository root in PowerShell with [the shared ESP-IDF SDK](../../docs/readme_shared_idf.md) already installed.
 
 ```powershell
 & tools/url_decode/Build.ps1
@@ -21,12 +21,10 @@ From the repository root, Windows PowerShell, with existing PlatformIO:
 # Also available as url_decode_test in tests/CMakeLists.txt.
 ```
 
-PlatformIO Core is isolated under ignored `local/pio-core`. Platform 6.10.0,
-ESP-IDF 3.50400.0 (=5.4.0), RISC-V GCC 14.2.0+20241119 are pinned in
-device/platformio.ini. A preinstalled identical toolchain may be reused by a
-local junction; do not replace it with another version or edit vendor sources.
-The first build downloads the SDK/build dependencies. Vendor PlatformIO/IDF tools
-internally use Python; no agent-authored Python tools are provided or required.
+`device/platformio.ini` pins Espressif32 8.0.0 and RISC-V GCC 14.2.0+20260121.
+The profile reuses the installed `framework-espidf-v5.5.6` from the selected
+PlatformIO packages directory. `Build.ps1` defaults to `~/.platformio` and
+respects `PLATFORMIO_CORE_DIR` when set.
 
 PlatformIO's SDK default `gnu++2b` must be removed with `build_unflags`.
 CMake compile options alone do not guarantee the flags of SCons-compiled sources.

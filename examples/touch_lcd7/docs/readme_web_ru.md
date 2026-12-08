@@ -45,14 +45,13 @@ LVGL worker и двойная кадровая синхронизация не �
 
 ## Сборка
 
-Из examples/touch_lcd7:
+Команды для PowerShell из `examples/touch_lcd7`. Требуется [общий ESP-IDF](../../../docs/readme_shared_idf.md).
 
 ```powershell
 npm.cmd ci --prefix ../.. --no-audit --no-fund
 npm.cmd run build --prefix frontend
 go run tools/pack-assets/main.go
-$env:PLATFORMIO_CORE_DIR='<repo>/local/pio-core'
-pio run -e s3 -j 8
+& (Join-Path $env:USERPROFILE '.platformio/penv/Scripts/pio.exe') run -e s3 -j 8
 ```
 
 Go tool детерминированно сжимает собственные frontend/dist ресурсы в

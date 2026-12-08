@@ -26,13 +26,14 @@ Vue-оболочка и HTTP/WS/SSE общие; project.ts и страница L
 [Настройки, границы гарантий и диагностика](../../docs/readme_connection_limits_ru.md).
 Результаты каждой аппаратной проверки — в руководстве вебки, отдельно от списка фич.
 
+Команды для PowerShell из корня репозитория. Требуется [общий ESP-IDF](../../docs/readme_shared_idf.md).
+
 ```powershell
-$env:PLATFORMIO_CORE_DIR=(Resolve-Path './local/pio-core').Path
 cd examples/touch_lcd7
 npm.cmd ci --prefix ../.. --no-audit --no-fund
 npm.cmd run build --prefix frontend
 go run tools/pack-assets/main.go
-pio run -e s3 -j 8
+& (Join-Path $env:USERPROFILE '.platformio/penv/Scripts/pio.exe') run -e s3 -j 8
 ```
 
 Для сети создать ignored `main/wifi_secret.hpp` с `NAWSERVER_DEMO_LCD7_WIFI_SSID` и

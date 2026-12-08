@@ -22,17 +22,17 @@ translation units: приложение и компонент должны со�
 выделяет heap; Lookup использует256 B flash table. from_chars использует API
 стандартной библиотеки для пары hex-символов, не готовый std URL parser.
 
-Для независимого примера `examples/minimal`:
+Команды для PowerShell из корня репозитория с установленным [общим ESP-IDF](readme_shared_idf.md).
 
 ```powershell
-$env:PLATFORMIO_CORE_DIR=Join-Path (Get-Location) 'local/pio-core'
-& %USERPROFILE%\.platformio\penv\Scripts\pio.exe run -d examples/minimal -e c3 -j 2
-& %USERPROFILE%\.platformio\penv\Scripts\pio.exe run -d examples/minimal -e c3_std -j 2
+$pio = Join-Path $env:USERPROFILE '.platformio/penv/Scripts/pio.exe'
+& $pio run -d examples/minimal -e c3 -j 2
+& $pio run -d examples/minimal -e c3_std -j 2
 ```
 
 `c3` выбирает Lookup, `c3_std` добавляет `-DNAWSERVER_URL_DECODE_BACKEND=2`.
-Обе C3-конфигурации закрепляют espressif32@6.10.0, ESP-IDF5.4.0,
-GCC14.2.0+20241119 и C++17. `build_unflags` удаляет SDK default `gnu++2b`.
+Оба профиля C3 используют Espressif32 8.0.0, ESP-IDF 5.5.6 и RISC-V GCC
+14.2.0+20260121. Параметры стандарта C++ заданы в `examples/minimal/platformio.ini`.
 В sample `/health` и `/echo` возвращают `X-Url-Decoder` для проверки выбранной сборки.
 
 ## Варианты: алгоритмы, преимущества и ограничения
