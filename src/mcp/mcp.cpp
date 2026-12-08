@@ -310,19 +310,28 @@ namespace NaWServer::mcp
 			for(std::size_t i = 0; i < tool_count_; ++i)
 				if(document.equals(name, tools_[i].name)) { tool = tools_ + i; break; }
 
-			if(!tool || !tool->callback) return error(writer, document, id, -32602, "Unknown tool");
+			if(!tool || (!tool->callback && !tool->content_callback))
+				return error(writer, document, id, -32602, "Unknown tool");
 
 			prefix(writer, document, id);
-			writer.append(modern ? ",\"result\":{\"resultType\":\"complete\",\"content\":[{" :
-			    ",\"result\":{\"content\":[{");
-			if(tool->image_mime)
+			writer.append(modern ? ",\"result\":{\"resultType\":\"complete\",\"content\":" :
+			    ",\"result\":{\"content\":");
+			bool is_error = false;
+			ToolResult result;
+			if(tool->content_callback)
+				result = tool->content_callback(tool->context, document, arguments, writer, is_error);
+			else
 			{
-				writer.append("\"type\":\"image\",\"mimeType\":");
-				writer.string(tool->image_mime);
-				writer.append(",\"data\":");
+				writer.append("[{");
+				if(tool->image_mime)
+				{
+					writer.append("\"type\":\"image\",\"mimeType\":"); writer.string(tool->image_mime);
+					writer.append(",\"data\":");
+				}
+				else writer.append("\"type\":\"text\",\"text\":");
+				result = tool->callback(tool->context, document, arguments, writer);
+				writer.append("}]");
 			}
-			else writer.append("\"type\":\"text\",\"text\":");
-			const auto result = tool->callback(tool->context, document, arguments, writer);
 			if(result != ToolResult::Success)
 			{
 				// Discard all callback bytes before constructing the alternative response.
@@ -337,7 +346,7 @@ namespace NaWServer::mcp
 				return {200, replacement.fragment()};
 			}
 
-			writer.append("}],\"isError\":false}}");
+			writer.append(is_error ? ",\"isError\":true}}" : ",\"isError\":false}}");
 		}
 		else return protocol_error(-32601, "Method not found", modern ? 404 : 200);
 
@@ -428,7 +437,6 @@ namespace NaWServer::mcp
 						 {
 							 flag.clear(std::memory_order_release);
 						 }
-
 		} release{busy_};
 		auto method_header = request->readHeader("Mcp-Method", method, sizeof(method));
 		auto name_header = request->readHeader("Mcp-Name", name, sizeof(name));

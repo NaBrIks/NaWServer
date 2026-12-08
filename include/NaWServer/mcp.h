@@ -15,6 +15,9 @@ namespace NaWServer::mcp
 	// Callback emits one JSON string with Writer::string(), not a raw JSON value.
 	// It completes synchronously; borrowed arguments may never be queued as views.
 	using ToolCallback = ToolResult (*)(void *, const json::Document &, json::Value, json::Writer &);
+	// For application tool hosts that already produce MCP content. Emit the complete
+	// content array with the bounded Writer and set is_error for a normal tool error.
+	using ToolContentCallback = ToolResult (*)(void *, const json::Document &, json::Value, json::Writer &, bool &is_error);
 	struct Tool
 	{
 		const char *name;
@@ -26,6 +29,7 @@ namespace NaWServer::mcp
 		// Optional standard image content; callback emits the base64 data string.
 		// Null preserves the existing text result contract.
 		const char *image_mime = nullptr;
+		ToolContentCallback content_callback = nullptr;
 	};
 	using OriginPolicy = bool (*)(void *, std::string_view);
 	struct Workspace
@@ -71,7 +75,11 @@ namespace NaWServer::mcp
 			return config_;
 		}
 
-		RouteDescriptors routes() const override { return {&descriptor_, 1}; }
+		RouteDescriptors routes() const override
+		{
+			return {&descriptor_, 1};
+		}
+
 		void handleRequest(Request *request, Response &response) override;
 		// Pure wire entry for host corpus. Caller serializes access and must consume
 		// the returned borrowed reply before another dispatch/HTTP request.
